@@ -1,0 +1,183 @@
+{
+  "id": "whatsGrupos00001",
+  "name": "04 - Sincronizar grupos",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 04 - Sincronizar grupos\nCopia a lista de grupos do WhatsApp (nome e ID) para a tabela `whatsapp_groups`, usada para agendar pelo **nome** do grupo.\n\nRoda a cada 6 h. Para rodar agora: http://localhost:5678/webhook/sincronizar-grupos (demora 1–2 min com muitos grupos).",
+        "height": 220,
+        "width": 520
+      },
+      "id": "91fd90cc-d620-50a7-a7e2-91776a0cea75",
+      "name": "Sobre",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "16912338-d623-5e8f-8681-e2728a7b88d3",
+      "name": "A cada 6 horas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "sincronizar-grupos",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "68b99623-8630-5d97-9ce4-1b8bdec897a6",
+      "name": "Sincronizar agora",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "2ee3743d-9337-59c3-89ae-1b90c1c85807"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.EVOLUTION_URL }}/group/fetchAllGroups/{{ $env.EVOLUTION_INSTANCE }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "getParticipants",
+              "value": "false"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "fd233ec4-a344-5139-b0de-452eb662511c",
+      "name": "Buscar grupos na Evolution",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// A Evolution devolve um item por grupo; junta tudo num único JSON para o Postgres.\nconst rows = $input.all().map(i => i.json)\n  .filter(g => g.id && String(g.id).endsWith('@g.us'))\n  .map(g => ({ id: g.id, subject: g.subject ?? '', size: g.size ?? null }));\nreturn [{ json: { total: rows.length, rows: JSON.stringify(rows) } }];\n"
+      },
+      "id": "970a8638-6ffc-5c9a-b0cb-b040f44cfa2d",
+      "name": "Montar lista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH data AS (\n  SELECT * FROM json_to_recordset($1::json) AS x(id text, subject text, size int)\n), up AS (\n  INSERT INTO whatsapp_groups (id, subject, size, updated_at)\n  SELECT id, subject, size, now() FROM data\n  ON CONFLICT (id) DO UPDATE\n    SET subject = EXCLUDED.subject, size = EXCLUDED.size, updated_at = now()\n  RETURNING 1\n), del AS (\n  DELETE FROM whatsapp_groups WHERE id NOT IN (SELECT id FROM data)\n  RETURNING 1\n)\nSELECT (SELECT count(*) FROM up)::int AS grupos, (SELECT count(*) FROM del)::int AS removidos;",
+        "options": {
+          "queryReplacement": "={{ [$json.rows] }}"
+        }
+      },
+      "id": "ffd0632b-1ddd-59d1-a4ff-90c8a3cc158a",
+      "name": "Salvar grupos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "whatsPgApp000001",
+          "name": "Postgres (app)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "A cada 6 horas": {
+      "main": [
+        [
+          {
+            "node": "Buscar grupos na Evolution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sincronizar agora": {
+      "main": [
+        [
+          {
+            "node": "Buscar grupos na Evolution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar grupos na Evolution": {
+      "main": [
+        [
+          {
+            "node": "Montar lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar lista": {
+      "main": [
+        [
+          {
+            "node": "Salvar grupos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "versionId": "8dbe8fdb-1997-5c3c-a0e1-07ead9b0106d",
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,371 @@
+{
+  "id": "whatsResponder01",
+  "name": "03 - Responder mensagens",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 03 - Responder mensagens\nRecebe o webhook da Evolution (`/webhook/whatsapp-in`).\n\n1. Ignora grupos, status e mensagens suas\n2. Procura regra em `auto_replies`\n3. Sem regra e com `ANTHROPIC_API_KEY` → responde com o Claude\n4. Registra tudo em `message_log`",
+        "height": 220,
+        "width": 520
+      },
+      "id": "91fd90cc-d620-50a7-a7e2-91776a0cea75",
+      "name": "Sobre",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-in",
+        "options": {}
+      },
+      "id": "85c0e91c-95e0-5665-a2e8-4ad9abd91349",
+      "name": "Evolution webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b650a5af-ba4d-5ce8-92e7-d124fdf3435f"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Payload da Evolution API v2 (evento MESSAGES_UPSERT). Retornar [] encerra o fluxo.\nconst body = $json.body ?? {};\nconst event = String(body.event ?? '').toLowerCase().replace('_', '.');\nif (event !== 'messages.upsert') return [];\n\nconst data = Array.isArray(body.data) ? body.data[0] : body.data;\nconst key = data?.key;\nif (!key || key.fromMe) return []; // ignora mensagens enviadas por você/pelo bot\n\n// Contas com LID (identificador anônimo) trazem o número em remoteJidAlt/senderPn\nlet jid = key.remoteJid ?? '';\nif (jid.endsWith('@lid')) jid = key.remoteJidAlt || key.senderPn || data.senderPn || jid;\nif (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) return []; // grupos, status, canais\n\nconst m = data.message ?? {};\nconst text = String(\n  m.conversation ?? m.extendedTextMessage?.text ?? m.imageMessage?.caption ??\n  m.videoMessage?.caption ?? m.buttonsResponseMessage?.selectedDisplayText ??\n  m.listResponseMessage?.title ?? ''\n).trim();\nif (!text) return []; // áudio, figurinha, etc.\n\nconst phone = jid.split('@')[0].split(':')[0];\nconst allowed = String($env.REPLY_ALLOWED_NUMBERS ?? '')\n  .split(',').map(s => s.replace(/\\D/g, '')).filter(Boolean);\nif (allowed.length && !allowed.includes(phone)) return [];\n\nreturn [{ json: {\n  phone,\n  reply_to: jid.endsWith('@s.whatsapp.net') ? phone : jid,\n  name: data.pushName ?? '',\n  text,\n  message_id: key.id ?? null,\n} }];\n"
+      },
+      "id": "314af6a3-1ea2-5eb6-8057-f0d5ac9a6250",
+      "name": "Extrair mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH ins AS (\n  INSERT INTO message_log (direction, phone, text, source, message_id)\n  VALUES ('in', $1, $2, 'contact', $3)\n  ON CONFLICT DO NOTHING\n  RETURNING id\n)\nSELECT\n  (SELECT count(*) FROM ins)::int AS inserted,\n  (SELECT extract(epoch FROM now() - max(created_at))::int FROM message_log\n     WHERE phone = $1 AND direction = 'out' AND source IN ('rule', 'ai')) AS seconds_since_reply,\n  (SELECT r.reply FROM auto_replies r\n     WHERE r.active AND (\n       (r.match_type = 'exact'       AND lower(btrim($2)) = lower(r.keyword)) OR\n       (r.match_type = 'contains'    AND strpos(lower($2), lower(r.keyword)) > 0) OR\n       (r.match_type = 'starts_with' AND strpos(lower(btrim($2)), lower(r.keyword)) = 1)\n     )\n     ORDER BY r.priority, r.id LIMIT 1) AS rule_reply;",
+        "options": {
+          "queryReplacement": "={{ [$json.phone, $json.text, $json.message_id] }}"
+        }
+      },
+      "id": "a8749c44-cf6a-565c-97de-373ac7477a5e",
+      "name": "Registrar e buscar regra",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "whatsPgApp000001",
+          "name": "Postgres (app)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $('Extrair mensagem').first().json;\nconst r = $json;\nif (Number(r.inserted) === 0) return []; // mensagem repetida (webhook reenviado)\n\nconst cooldown = Number($env.REPLY_COOLDOWN_SECONDS || 10);\nif (r.seconds_since_reply !== null && Number(r.seconds_since_reply) < cooldown) return [];\n\nif (r.rule_reply) {\n  const reply = r.rule_reply.replaceAll('{nome}', msg.name || '');\n  return [{ json: { ...msg, mode: 'rule', reply } }];\n}\nif ($env.ANTHROPIC_API_KEY) return [{ json: { ...msg, mode: 'ai' } }];\nreturn []; // sem regra e sem IA: não responde\n"
+      },
+      "id": "82cc8172-057d-5ead-9567-ec1f8c84e732",
+      "name": "Decidir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d082a495-015a-531b-a506-016e5b630ccb",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "ai",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ebb8ce01-5c58-5167-83cf-250b5cde1b25",
+      "name": "Usar IA?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT direction, text FROM (\n  SELECT direction, text, created_at FROM message_log\n  WHERE phone = $1 AND text IS NOT NULL\n  ORDER BY created_at DESC LIMIT 12\n) t ORDER BY created_at ASC;",
+        "options": {
+          "queryReplacement": "={{ [$json.phone] }}"
+        }
+      },
+      "id": "8bbc5662-4ac0-547a-bcdd-fcb7e215629c",
+      "name": "Histórico",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1100,
+        -140
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "whatsPgApp000001",
+          "name": "Postgres (app)"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Monta o pedido para a API do Claude com o histórico recente da conversa.\nconst msg = $('Decidir').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r.text);\n\nconst messages = [];\nfor (const r of rows) {\n  const role = r.direction === 'in' ? 'user' : 'assistant';\n  const last = messages[messages.length - 1];\n  if (last && last.role === role) last.content += '\\n' + r.text;\n  else messages.push({ role, content: r.text });\n}\nwhile (messages.length && messages[0].role !== 'user') messages.shift();\nif (!messages.length || messages[messages.length - 1].role !== 'user') {\n  messages.push({ role: 'user', content: msg.text });\n}\n\nconst defaultPrompt = [\n  'Você responde mensagens de WhatsApp em nome do dono deste número enquanto ele está ocupado.',\n  'Responda em português do Brasil, de forma curta e natural (1 a 3 frases), sem markdown.',\n  'Não invente compromissos, valores, endereços ou informações que você não tem.',\n  'Se o assunto for pessoal, urgente ou você não souber responder, diga que ele responderá pessoalmente assim que puder.',\n].join('\\n');\nlet system = String($env.AI_SYSTEM_PROMPT || defaultPrompt).trim();\nif (msg.name) system += `\\nO contato se chama ${msg.name}.`;\n\nconst model = $env.AI_MODEL || 'claude-opus-5-5';\nconst body = { model, max_tokens: 1024, system, messages, output_config: { effort: 'low' } };\nconst headers = {};\n// Fallback automático do servidor caso o modelo recuse a mensagem\nif (['claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-sonnet-5-5'].includes(model)) {\n  body.fallbacks = 'default';\n  headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';\n}\nreturn [{ json: { ...msg, ai_body: body, ai_headers: headers } }];\n"
+      },
+      "id": "cd955e98-28d5-5748-af53-03fde1cee25d",
+      "name": "Montar pedido IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify({ ...$json.ai_headers, 'x-api-key': $env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' }) }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.ai_body) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "ad87c81a-e1fd-519e-9d3a-be7d3cea5719",
+      "name": "Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $('Montar pedido IA').first().json;\nconst res = $json;\nif (res.stop_reason === 'refusal') return [];\nconst reply = (res.content ?? [])\n  .filter(b => b.type === 'text').map(b => b.text).join('\\n').trim();\nif (!reply) return [];\nreturn [{ json: { phone: msg.phone, reply_to: msg.reply_to, mode: 'ai', reply } }];\n"
+      },
+      "id": "539a2c9d-2ca0-5023-b495-a0a5a3558301",
+      "name": "Resposta da IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO message_log (direction, phone, text, source)\nVALUES ('out', $1, $2, $3)\nRETURNING id, phone, text AS reply, $4::text AS reply_to;",
+        "options": {
+          "queryReplacement": "={{ [$json.phone, $json.reply, $json.mode, $json.reply_to] }}"
+        }
+      },
+      "id": "8b42f7e2-cc3c-5649-b2f8-f92d7a702681",
+      "name": "Registrar resposta",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1980,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "whatsPgApp000001",
+          "name": "Postgres (app)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.reply_to, text: $json.reply, delay: 1200 }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "eb8086c5-929c-5017-9b8b-3653e8c21ce1",
+      "name": "Enviar resposta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Evolution webhook": {
+      "main": [
+        [
+          {
+            "node": "Extrair mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair mensagem": {
+      "main": [
+        [
+          {
+            "node": "Registrar e buscar regra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar e buscar regra": {
+      "main": [
+        [
+          {
+            "node": "Decidir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir": {
+      "main": [
+        [
+          {
+            "node": "Usar IA?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usar IA?": {
+      "main": [
+        [
+          {
+            "node": "Histórico",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico": {
+      "main": [
+        [
+          {
+            "node": "Montar pedido IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar pedido IA": {
+      "main": [
+        [
+          {
+            "node": "Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude": {
+      "main": [
+        [
+          {
+            "node": "Resposta da IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta da IA": {
+      "main": [
+        [
+          {
+            "node": "Registrar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar resposta": {
+      "main": [
+        [
+          {
+            "node": "Enviar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "versionId": "3d7bf176-b033-55a7-b4f3-a453220da53c",
+  "pinData": {},
+  "tags": []
+}

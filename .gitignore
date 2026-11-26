@@ -1,0 +1,11 @@
+.env
+*.log
+backups/
+.DS_Store
+Thumbs.db
+qrcode.png
+dashboard/node_modules/
+node_modules/
+.taste-skill/chrome-*
+**/.taste-skill/chrome-*
+shots/

@@ -1,0 +1,196 @@
+{
+  "id": "whatsEnviar00001",
+  "name": "02 - Enviar mensagens agendadas",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 02 - Enviar mensagens agendadas\nA cada minuto pega até 20 mensagens vencidas, envia pela Evolution API (`sendText` ou `sendMedia`, 3 s entre cada) e marca como `sent`.\n\nFalhas voltam para `pending` e são tentadas de novo; após 3 tentativas viram `failed`.\nExecuções com sucesso não são salvas; veja o status na tabela `scheduled_messages`.",
+        "height": 220,
+        "width": 520
+      },
+      "id": "91fd90cc-d620-50a7-a7e2-91776a0cea75",
+      "name": "Sobre",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "d3cb6a7a-b18c-5a29-ac3d-c21b338e6c18",
+      "name": "A cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH due AS (\n  SELECT id FROM scheduled_messages\n  WHERE status = 'pending' AND send_at <= now()\n  ORDER BY send_at\n  LIMIT 20\n  FOR UPDATE SKIP LOCKED\n)\nUPDATE scheduled_messages s\nSET status = 'sending', attempts = s.attempts + 1\nFROM due WHERE s.id = due.id\nRETURNING s.id, s.phone, s.text, s.attempts, s.media_type, s.media_mimetype,\n          s.media_filename, s.media_url, s.media_base64;",
+        "options": {}
+      },
+      "id": "2e039bbe-8d49-59e4-9839-97dcb2edeebb",
+      "name": "Reservar pendentes",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "whatsPgApp000001",
+          "name": "Postgres (app)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL }}/message/{{ $json.media_type ? 'sendMedia' : 'sendText' }}/{{ $env.EVOLUTION_INSTANCE }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.media_type\n  ? { number: $json.phone, mediatype: $json.media_type, mimetype: $json.media_mimetype,\n      caption: $json.text ?? '', media: $json.media_url || $json.media_base64,\n      fileName: $json.media_filename, delay: 1200 }\n  : { number: $json.phone, text: $json.text, delay: 1200 }) }}",
+        "options": {
+          "timeout": 180000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 3000
+            }
+          }
+        }
+      },
+      "id": "b27d149f-cfe5-5fc6-99ec-c5f6f34eb7bc",
+      "name": "Enviar WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd AS (\n  UPDATE scheduled_messages SET status = 'sent', sent_at = now(), error = NULL\n  WHERE id = $1 RETURNING phone, text, media_type\n)\nINSERT INTO message_log (direction, phone, text, source, message_id)\nSELECT 'out', phone,\n       concat_ws(' ', CASE WHEN media_type IS NOT NULL THEN '[' || media_type || ']' END, text),\n       'scheduled', NULLIF($2, '') FROM upd\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [$('Reservar pendentes').item.json.id, $json.key?.id ?? ''] }}"
+        }
+      },
+      "id": "20ca1990-3e43-5a5e-a8e1-f2ecfc6f4d91",
+      "name": "Marcar enviada",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        740,
+        -100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "whatsPgApp000001",
+          "name": "Postgres (app)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE scheduled_messages\nSET status = CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END,\n    error = $2\nWHERE id = $1\nRETURNING id, status, attempts;",
+        "options": {
+          "queryReplacement": "={{ [$('Reservar pendentes').item.json.id, String($json.error?.message ?? JSON.stringify($json.error ?? $json)).slice(0, 1000)] }}"
+        }
+      },
+      "id": "409ecd5d-9669-5c3b-8bb9-da1724aa88ac",
+      "name": "Registrar falha",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        740,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "whatsPgApp000001",
+          "name": "Postgres (app)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "A cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Reservar pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar pendentes": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Marcar enviada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar falha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": true
+  },
+  "versionId": "245808cd-ebab-5e79-89e9-33164d221e19",
+  "pinData": {},
+  "tags": []
+}

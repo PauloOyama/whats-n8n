@@ -191,7 +191,8 @@ async function resolveDestination(raw) {
     const [g] = await q(app$, 'SELECT id FROM whatsapp_groups WHERE id = $1', [v.toLowerCase()]);
     return g ? { to: g.id } : { error: 'Esse ID de grupo não está na sua lista de grupos.' };
   }
-  if (/^[\d\s()+\-.]+$/.test(v)) {
+  // Só números com 10 a 15 dígitos é telefone; menos que isso (ex.: grupo "2099") é nome de grupo
+  if (/^[\d\s()+\-.]+$/.test(v) && v.replace(/\D/g, '').length >= 10) {
     let d = v.replace(/\D/g, '');
     if (d.length === 10 || d.length === 11) d = `55${d}`;
     return /^\d{12,15}$/.test(d) ? { to: d } : { error: 'Escreva o telefone com DDD, por exemplo 17988162799.' };
@@ -199,7 +200,9 @@ async function resolveDestination(raw) {
   const groups = await q(app$, 'SELECT id FROM whatsapp_groups WHERE lower(btrim(subject)) = lower(btrim($1)) LIMIT 3', [v]);
   if (groups.length === 1) return { to: groups[0].id };
   if (groups.length > 1) return { error: 'Há mais de um grupo com esse nome. Escolha um na lista.' };
-  return { error: 'Nenhum grupo com esse nome. Escolha um na lista de sugestões.' };
+  return { error: /^[\d\s()+\-.]+$/.test(v)
+    ? 'Nenhum grupo com esse nome. Se for telefone, escreva com DDD (10 ou 11 dígitos).'
+    : 'Nenhum grupo com esse nome. Escolha um na lista de sugestões.' };
 }
 
 app.post('/api/schedules', upload.single('file'), wrap(async (req, res) => {

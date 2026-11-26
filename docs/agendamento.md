@@ -11,6 +11,9 @@ os envia. Dá para agendar **texto, foto, vídeo ou documento**, para **contatos
 | ID do grupo | `120363025246125486@g.us` | Forma mais segura para grupos. |
 | Nome do grupo | `Família Silva` | Sem diferenciar maiúsculas/minúsculas. Precisa ser o nome **exato** e **único**. |
 
+Só números com **10 a 15 dígitos** são tratados como telefone. Um grupo cujo nome é um número curto
+(ex.: `2099`) é encontrado pelo nome normalmente; no painel ele também aparece nas sugestões.
+
 ### Descobrir o ID/nome dos grupos
 
 ```powershell

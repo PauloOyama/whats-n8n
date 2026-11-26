@@ -197,7 +197,7 @@ function setupSuggest() {
     picked = null; preview();
     clearTimeout(timer);
     const term = toInput.value.trim();
-    if (term.length < 2 || /^[\d\s()+-]+$/.test(term)) { showList([]); return; }
+    if (term.length < 2) { showList([]); return; }
     timer = setTimeout(() => api(`/api/destinations?q=${encodeURIComponent(term)}`).then(showList).catch(() => showList([])), 200);
   });
   toInput.addEventListener('keydown', (e) => {
@@ -218,7 +218,7 @@ let mediaUrl = null;
 function preview() {
   const name = picked?.name || toInput.value.trim();
   bind('pv-name').textContent = name || 'Escolha para quem enviar';
-  bind('pv-meta').textContent = picked ? (picked.kind === 'group' ? picked.meta : phone(picked.meta)) : (/^\d/.test(name) ? 'telefone' : 'contato ou grupo');
+  bind('pv-meta').textContent = picked ? (picked.kind === 'group' ? picked.meta : phone(picked.meta)) : (/^[\d\s()+-]{10,}$/.test(name) ? 'telefone' : 'contato ou grupo');
   bind('pv-initial').textContent = (name.match(/[\p{L}\d]/u)?.[0] ?? '?').toUpperCase();
   const text = $('#f-text').value;
   bind('pv-text').textContent = text || ($('#f-file').files[0] ? '' : 'A mensagem aparece aqui enquanto você escreve.');

@@ -10,7 +10,7 @@
                  │    redis :6379                         postgres :5432         │
                  │                                (bancos: n8n, evolution, app)  │
                  └───────────────────────────────────────────────────────────────┘
-       Portas publicadas só em 127.0.0.1: 5678 (n8n), 8080 (Evolution), 5433 (Postgres)
+       Portas publicadas só em 127.0.0.1: 3000 (painel), 5678 (n8n), 8080 (Evolution), 5433 (Postgres)
 ```
 
 ## Serviços
@@ -21,6 +21,7 @@
 | `redis` | `redis:7-alpine` | Cache da Evolution API. |
 | `evolution-api` | `evoapicloud/evolution-api:v2.3.8` | Conecta ao WhatsApp como um "WhatsApp Web" (biblioteca Baileys). Envia mensagens via REST e notifica o n8n via webhook. |
 | `n8n` | `n8nio/n8n:2.49.7` | Orquestra os fluxos: agendamento, envio e respostas automáticas. |
+| `dashboard` | build de `dashboard/` (`node:22-alpine`) | Painel web na porta 3000: fila, agendamento e status dos fluxos ([painel.md](painel.md)). |
 
 Volumes nomeados guardam os dados entre reinicializações: `postgres_data`, `redis_data`,
 `evolution_instances` (sessão do WhatsApp) e `n8n_data`.

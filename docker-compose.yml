@@ -1,6 +1,6 @@
 name: whats-n8n
 
-# Stack: Postgres + Redis + Evolution API (WhatsApp) + n8n (automação)
+# Stack: Postgres + Redis + Evolution API (WhatsApp) + n8n (automação) + painel web
 # Documentação: docs/arquitetura.md e docs/instalacao.md
 
 x-restart: &restart
@@ -138,6 +138,30 @@ services:
       - ./scripts:/scripts:ro
     ports:
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
+
+  dashboard:
+    <<: *restart
+    build: ./dashboard
+    container_name: whats-dashboard
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE}
+      TZ: ${GENERIC_TIMEZONE}
+      EVOLUTION_URL: http://evolution-api:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE}
+      N8N_INTERNAL_URL: http://n8n:5678
+      N8N_PUBLIC_URL: http://localhost:${N8N_PORT:-5678}
+    volumes:
+      - ./dashboard/public:/app/public:ro   # edite a interface sem rebuild
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:3000"
 
 volumes:
   postgres_data:

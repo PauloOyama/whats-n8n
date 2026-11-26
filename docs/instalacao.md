@@ -4,8 +4,8 @@
 
 - **Docker Desktop** aberto (Windows/macOS) ou Docker Engine com Compose v2.
   Confira com `docker compose version`.
-- Portas livres em `127.0.0.1`: **5678** (n8n), **8080** (Evolution) e **5433** (Postgres).
-  Se alguma estiver ocupada, troque `N8N_PORT`, `EVOLUTION_PORT` ou `POSTGRES_PORT` no `.env`.
+- Portas livres em `127.0.0.1`: **3000** (painel), **5678** (n8n), **8080** (Evolution) e **5433** (Postgres).
+  Se alguma estiver ocupada, troque `DASHBOARD_PORT`, `N8N_PORT`, `EVOLUTION_PORT` ou `POSTGRES_PORT` no `.env`.
 
 ## 2. Configurar o `.env`
 

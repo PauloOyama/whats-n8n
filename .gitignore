@@ -9,3 +9,5 @@ node_modules/
 .taste-skill/chrome-*
 **/.taste-skill/chrome-*
 shots/
+dashboard/.taste-skill/
+dashboard/shots/

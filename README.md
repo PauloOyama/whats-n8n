@@ -7,6 +7,8 @@ Automação do **seu WhatsApp** com **n8n** rodando em Docker:
 - 🤖 **Responder automaticamente** a mensagens recebidas: primeiro por regras de palavra-chave
   (ex.: `menu`, `horário`) e, opcionalmente, com IA (Claude) quando nenhuma regra servir.
 - 🗂️ Histórico de tudo que entrou e saiu, num Postgres local.
+- 🖥️ **Painel web** (http://localhost:3000) com a fila, um formulário de agendamento com prévia e os fluxos
+  explicados com diagramas.
 
 A conexão com o WhatsApp é feita pela [Evolution API](https://doc.evolution-api.com)
 (não oficial, via QR Code, como o WhatsApp Web). Leia [docs/seguranca.md](docs/seguranca.md) antes de usar.
@@ -40,6 +42,9 @@ docker compose up -d
 
 # 5. Criar sua conta de administrador no n8n
 start http://localhost:5678
+
+# 6. Abrir o painel
+start http://localhost:3000
 ```
 
 No Linux/macOS use `cp`, `./scripts/import-workflows.sh` e `./scripts/setup-evolution.sh`.
@@ -48,6 +53,7 @@ Pronto:
 
 | O quê | Onde |
 |---|---|
+| **Painel web** (fila, agendar, fluxos) | http://localhost:3000 |
 | Editor do n8n | http://localhost:5678 |
 | Formulário para agendar | http://localhost:5678/form/agendar |
 | API para agendar | `POST http://localhost:5678/webhook/agendar-api` |
@@ -57,7 +63,8 @@ Pronto:
 ## Estrutura
 
 ```
-docker-compose.yml        # Postgres 17, Redis 7, Evolution API v2, n8n 2
+docker-compose.yml        # Postgres 17, Redis 7, Evolution API v2, n8n 2, painel
+dashboard/                # painel web (Node + Express): fila, agendamento e fluxos
 .env.example              # todas as variáveis de configuração
 db/init/01-init.sql       # cria os bancos e as tabelas do app (1ª inicialização)
 db/init/02-grupos-e-midia.sql  # grupos + mídia (também aplicado por migrate-db)
@@ -84,6 +91,7 @@ docs/                     # documentação detalhada
 5. [Evolution API: endpoints e webhook](docs/evolution-api.md)
 6. [Segurança e risco de banimento](docs/seguranca.md)
 7. [Solução de problemas, backup e manutenção](docs/troubleshooting.md)
+8. [Painel web](docs/painel.md)
 
 ## Atualizando uma instalação existente
 

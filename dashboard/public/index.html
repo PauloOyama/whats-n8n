@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="pt-BR" data-type="software" data-radius="soft" data-buttons="pill" data-ground="sky" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>whats-n8n: painel de automação do seu WhatsApp</title>
+<meta name="description" content="Agende textos, fotos e vídeos para contatos e grupos e acompanhe os quatro fluxos do n8n que enviam e respondem no seu WhatsApp.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="whats-n8n: painel de automação do seu WhatsApp">
+<meta property="og:description" content="Fila de mensagens agendadas e os fluxos do n8n num só lugar.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0a0d14">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #0a0d14; --p-surface: #131824; --p-ink: #e9edf3; --p-muted: #8891a1;
+  --p-accent: #5ab9fc; --p-accent-ink: #0a0d14; --p-action: #5ab9fc; --p-action-ink: #0a0d14;
+  --p-inv-bg: #e9edf3; --p-inv-surface: #d7dbe1; --p-inv-ink: #0a0d14; --p-inv-muted: #54575f;
+  --p-inv-accent: #0a0d14; --p-inv-accent-ink: #e9edf3; --p-inv-action: #0a0d14; --p-inv-action-ink: #e9edf3;
+  --font-display: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-text: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 400;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.042em;
+  --ly-scale: 0.98;
+}
+</style>
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<link rel="stylesheet" href="app.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/counter-rolls/moment.js">
+</head>
+<body>
+<!-- type: software (painel interno, só desktop: pedido do usuário)
+     deal: hero split, nav simples, footer legal, rhythm space, buttons pill, mark stack, grounds topglow
+     palette blue-black-cornflower: fundo quase preto e azul-céu, o tom de um console de monitoramento aberto o dia todo
+     type schibsted (Schibsted Grotesk + JetBrains Mono) · moment counter-rolls na faixa de números de #envios -->
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Pular para o conteúdo</a>
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="stack" aria-hidden="true"></span>whats-n8n</a>
+    <nav class="nav__links" aria-label="Principal">
+      <div class="nav__item"><a class="nav__link" href="#fila">Fila</a></div>
+      <div class="nav__item"><a class="nav__link" href="#fluxos">Fluxos</a></div>
+      <div class="nav__item"><a class="nav__link" href="#envios">Envios</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="#novo">Agendar mensagem</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--split bg-topglow" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span><span data-bind="updated">Carregando dados</span></p>
+        <h1 id="hero-h">Painel de automação do seu WhatsApp</h1>
+        <p class="hero__lead">Agende textos, fotos e vídeos para contatos e grupos, acompanhe a fila e veja os quatro fluxos do n8n que enviam e respondem por você.</p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="#novo">Agendar mensagem<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+          <a class="btn btn--secondary" href="#fila">Ver a fila</a>
+        </div>
+        <dl class="hero-facts">
+          <div><dt>Na fila</dt><dd data-bind="pending">0</dd></div>
+          <div><dt>Próximo envio</dt><dd data-bind="next">nenhum</dd></div>
+          <div><dt>Falhas</dt><dd data-bind="failed">0</dd></div>
+        </dl>
+      </div>
+      <div class="hero__media hero__media--panel span-6 start-7" data-visual>
+        <div class="dg" data-diagram><script type="application/json">{
+          "layout": "hub",
+          "alt": "O n8n no centro, ligado ao WhatsApp pela Evolution API, ao PostgreSQL, ao Redis, ao Claude e ao Docker.",
+          "center": {"label": "n8n", "icon": "n8n"},
+          "spokes": [
+            {"label": "WhatsApp", "icon": "whatsapp"},
+            {"label": "Evolution API", "icon": "ui:server", "sub": "porta 8080"},
+            {"label": "PostgreSQL", "icon": "postgres", "sub": "fila e histórico"},
+            {"label": "Redis", "icon": "redis", "sub": "cache"},
+            {"label": "Claude", "icon": "claude", "sub": "respostas"},
+            {"label": "Docker", "icon": "docker", "sub": "5 serviços"}
+          ]
+        }</script></div>
+        <div class="ly-float" data-bind-state>
+          <div class="ly-float__row"><span class="ly-live" data-bind="state-label">Verificando</span><span data-bind="instance">pessoal</span></div>
+          <div class="ly-float__title" data-bind="state-title">Conferindo a conexão com o WhatsApp</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="fila" aria-labelledby="fila-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="fila-h">Mensagens na fila. <span class="muted">Cada uma pode ser cancelada ou enviada de novo.</span></h2>
+      </div>
+      <div class="queue-bar">
+        <div class="tabs" role="group" aria-label="Situação das mensagens">
+          <button class="tab" type="button" aria-pressed="true" data-status="pending">Pendentes <span class="tab__n" data-count="pending">0</span></button>
+          <button class="tab" type="button" aria-pressed="false" data-status="sent">Enviadas <span class="tab__n" data-count="sent">0</span></button>
+          <button class="tab" type="button" aria-pressed="false" data-status="failed">Falhas <span class="tab__n" data-count="failed">0</span></button>
+          <button class="tab" type="button" aria-pressed="false" data-status="canceled">Canceladas <span class="tab__n" data-count="canceled">0</span></button>
+        </div>
+        <div class="field field--search">
+          <label for="busca">Buscar na fila</label>
+          <input id="busca" type="search" placeholder="Texto, número ou grupo" autocomplete="off">
+        </div>
+      </div>
+      <div class="card m-nolift queue" data-visual>
+        <table class="queue__table">
+          <thead>
+            <tr><th scope="col">Envio</th><th scope="col">Para</th><th scope="col">Mensagem</th><th scope="col">Arquivo</th><th scope="col">Situação</th><th scope="col"><span class="sr-only">Ações</span></th></tr>
+          </thead>
+          <tbody data-bind="queue">
+            <tr class="queue__empty"><td colspan="6">Carregando a fila</td></tr>
+          </tbody>
+        </table>
+        <div class="queue__foot">
+          <p class="t-small muted" data-bind="queue-info" role="status"></p>
+          <div class="btn-row">
+            <button class="btn btn--secondary btn--sm" type="button" data-page="-1">Ver anteriores</button>
+            <button class="btn btn--secondary btn--sm" type="button" data-page="1">Ver próximas</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="novo" aria-labelledby="novo-h">
+    <div class="wrap grid grid--middle">
+      <div class="span-6">
+        <div class="section-head">
+          <h2 id="novo-h">Agendar uma mensagem. <span class="muted">Texto, foto, vídeo ou documento.</span></h2>
+        </div>
+        <form class="form" id="form-novo" novalidate>
+          <div class="field field--full field--suggest">
+            <label for="f-to">Para</label>
+            <input id="f-to" name="to" type="text" autocomplete="off" placeholder="Nome do contato, do grupo ou telefone com DDD"
+              role="combobox" aria-expanded="false" aria-controls="f-to-list" aria-autocomplete="list" aria-describedby="f-to-err">
+            <ul class="suggest" id="f-to-list" role="listbox" aria-label="Sugestões de contatos e grupos" hidden></ul>
+            <p class="field__error" id="f-to-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-date">Dia</label>
+            <input id="f-date" name="date" type="date" required aria-describedby="f-date-err">
+            <p class="field__error" id="f-date-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-time">Hora</label>
+            <input id="f-time" name="time" type="time" required aria-describedby="f-time-err">
+            <p class="field__error" id="f-time-err" hidden></p>
+          </div>
+          <div class="field field--full">
+            <label for="f-text">Mensagem</label>
+            <textarea id="f-text" name="text" rows="3" placeholder="Com arquivo, vira a legenda" aria-describedby="f-text-err"></textarea>
+            <p class="field__error" id="f-text-err" hidden></p>
+          </div>
+          <div class="field field--full">
+            <label for="f-file">Foto, vídeo ou documento (até 50 MB)</label>
+            <input id="f-file" name="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.doc,.docx,.xls,.xlsx,.zip,.txt" aria-describedby="f-file-err">
+            <p class="field__error" id="f-file-err" hidden></p>
+          </div>
+          <div class="btn-row"><button class="btn btn--primary" type="submit">Agendar mensagem</button></div>
+          <p class="form__status" role="status" data-form-status></p>
+          <p class="form__note">Sai em até 1 minuto depois do horário escolhido, pelo fluxo que envia a fila.</p>
+        </form>
+      </div>
+      <div class="span-6 start-7">
+        <div class="chat" data-visual role="img" aria-label="Prévia de como a mensagem vai aparecer no WhatsApp">
+          <div class="chat__head">
+            <span class="chat__avatar" aria-hidden="true" data-bind="pv-initial">?</span>
+            <div><p class="chat__name" data-bind="pv-name">Escolha para quem enviar</p><p class="chat__meta" data-bind="pv-meta">contato ou grupo</p></div>
+          </div>
+          <div class="chat__body">
+            <div class="bubble">
+              <div class="bubble__media" data-bind="pv-media" hidden></div>
+              <p class="bubble__text" data-bind="pv-text">A mensagem aparece aqui enquanto você escreve.</p>
+              <span class="bubble__time" data-bind="pv-time">--:--</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="fluxos" aria-labelledby="fluxos-h" style="--h: 2">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="fluxos-h">Quatro fluxos no n8n. <span class="muted">Cada um roda sozinho, sem você abrir nada.</span></h2>
+      </div>
+      <div class="grid flows">
+        <article class="card m-nolift flow span-6" data-flow="whatsAgendar0001">
+          <div class="flow__top"><h3>Agenda mensagens</h3><span class="badge" data-bind="flow-state">ativo</span></div>
+          <div class="panel panel--inset" data-visual>
+            <div class="dg" data-dg-still data-diagram><script type="application/json">{
+              "layout": "fanin", "alt": "Formulário, painel e API entram no fluxo de agendamento, que grava na fila do PostgreSQL.",
+              "sources": [
+                {"label": "Formulário", "icon": "ui:file-text", "sub": "/form/agendar"},
+                {"label": "Painel", "icon": "ui:layout-dashboard", "sub": "esta página"},
+                {"label": "API", "icon": "ui:code", "sub": "/webhook"}
+              ],
+              "target": {"label": "Agendar", "icon": "n8n"},
+              "then": {"label": "Fila", "icon": "postgres", "meta": "pendente"}
+            }</script></div>
+          </div>
+          <p class="t-label muted flow__trigger" data-bind="flow-trigger"></p>
+          <ol class="flow__steps" data-bind="flow-steps"></ol>
+          <div class="flow__foot"><p class="t-small" data-bind="flow-metric"></p><a class="link" data-bind="flow-link" href="http://localhost:5678/">Abrir no n8n</a></div>
+        </article>
+        <article class="card m-nolift flow span-6" data-flow="whatsEnviar00001">
+          <div class="flow__top"><h3>Envia a fila no horário</h3><span class="badge" data-bind="flow-state">ativo</span></div>
+          <div class="panel panel--inset" data-visual>
+            <div class="dg" data-diagram><script type="application/json">{
+              "layout": "lanes", "curve": "curve", "alt": "A cada minuto o fluxo pega a fila e envia texto ou mídia pelo WhatsApp; falhas voltam para nova tentativa.",
+              "input": {"label": "Fila", "icon": "postgres", "meta": "a cada minuto"},
+              "core": {"label": "Enviar", "icon": "n8n"},
+              "lanes": [
+                {"label": "Texto enviado", "icon": "whatsapp", "done": true, "sub": "sendText"},
+                {"label": "Foto ou vídeo", "icon": "ui:image", "done": true, "sub": "sendMedia"},
+                {"label": "Nova tentativa", "icon": "ui:rotate-ccw", "sub": "até 3 vezes"}
+              ]
+            }</script></div>
+          </div>
+          <p class="t-label muted flow__trigger" data-bind="flow-trigger"></p>
+          <ol class="flow__steps" data-bind="flow-steps"></ol>
+          <div class="flow__foot"><p class="t-small" data-bind="flow-metric"></p><a class="link" data-bind="flow-link" href="http://localhost:5678/">Abrir no n8n</a></div>
+        </article>
+        <article class="card m-nolift flow span-6" data-flow="whatsResponder01">
+          <div class="flow__top"><h3>Responde mensagens recebidas</h3><span class="badge" data-bind="flow-state">ativo</span></div>
+          <div class="panel panel--inset" data-visual>
+            <div class="dg" data-dg-still data-diagram><script type="application/json">{
+              "layout": "lanes", "curve": "curve", "alt": "Cada mensagem recebida passa pelo fluxo de resposta: uma regra responde, ou o Claude, ou ela é ignorada.",
+              "input": {"label": "Mensagem nova", "icon": "whatsapp", "meta": "webhook"},
+              "core": {"label": "Responder", "icon": "n8n"},
+              "lanes": [
+                {"label": "Regra", "icon": "ui:list-checks", "done": true, "sub": "palavra-chave"},
+                {"label": "Claude", "icon": "claude", "done": true, "sub": "se ligado"},
+                {"label": "Ignorada", "icon": "ui:ban", "sub": "grupo ou sua"}
+              ]
+            }</script></div>
+          </div>
+          <p class="t-label muted flow__trigger" data-bind="flow-trigger"></p>
+          <ol class="flow__steps" data-bind="flow-steps"></ol>
+          <div class="flow__foot"><p class="t-small" data-bind="flow-metric"></p><a class="link" data-bind="flow-link" href="http://localhost:5678/">Abrir no n8n</a></div>
+        </article>
+        <article class="card m-nolift flow span-6" data-flow="whatsGrupos00001">
+          <div class="flow__top"><h3>Copia a lista de grupos</h3><span class="badge" data-bind="flow-state">ativo</span></div>
+          <div class="panel panel--inset" data-visual>
+            <div class="dg" data-dg-still data-diagram><script type="application/json">{
+              "layout": "sync", "alt": "A cada 6 horas a lista de grupos do WhatsApp é copiada para a tabela de grupos no PostgreSQL.",
+              "left": {"label": "WhatsApp", "icon": "whatsapp", "meta": "Evolution", "rows": [{"label": "Nome", "meta": "subject"}, {"label": "ID", "meta": "@g.us"}, {"label": "Membros", "meta": "size"}]},
+              "link": {"label": "A cada 6 h", "icon": "ui:refresh-cw"},
+              "right": {"label": "PostgreSQL", "icon": "postgres", "meta": "grupos", "rows": [{"label": "Nome", "meta": "subject"}, {"label": "ID", "meta": "id"}, {"label": "Membros", "meta": "size"}]}
+            }</script></div>
+          </div>
+          <p class="t-label muted flow__trigger" data-bind="flow-trigger"></p>
+          <ol class="flow__steps" data-bind="flow-steps"></ol>
+          <div class="flow__foot"><p class="t-small" data-bind="flow-metric"></p><a class="link" data-bind="flow-link" href="http://localhost:5678/">Abrir no n8n</a></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="envios" aria-labelledby="envios-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="envios-h">Envios dos últimos 14 dias</h2>
+      </div>
+      <div class="grid figures" data-moment="counter-rolls">
+        <div class="span-3"><p class="t-stat" data-bind="sent_today">0</p><p class="t-small muted">mensagens enviadas hoje</p></div>
+        <div class="span-3"><p class="t-stat" data-bind="replies_today">0</p><p class="t-small muted">respostas automáticas hoje</p></div>
+        <div class="span-3"><p class="t-stat" data-bind="received_today">0</p><p class="t-small muted">mensagens recebidas hoje</p></div>
+        <div class="span-3"><p class="t-stat" data-bind="groups">0</p><p class="t-small muted">grupos disponíveis para agendar</p></div>
+      </div>
+      <div class="grid activity">
+        <div class="card m-nolift span-8 chart-card">
+          <h3>Mensagens enviadas por dia</h3>
+          <div class="chart" data-bind="chart" role="img" aria-label="Gráfico de mensagens enviadas por dia nos últimos 14 dias"></div>
+        </div>
+        <div class="card m-nolift span-4 feed-card">
+          <h3>Últimas mensagens</h3>
+          <ul class="feed" data-bind="feed"><li class="t-small muted">Carregando</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer app-footer">
+  <div class="wrap">
+    <div class="footer__legal">
+      <span>&copy; 2026 whats-n8n</span>
+      <a href="http://localhost:5678/" target="_blank" rel="noopener">Abrir o n8n</a>
+      <a href="http://localhost:8080/manager" target="_blank" rel="noopener">Abrir a Evolution API</a>
+      <span class="muted">Nomes e logotipos de produtos são marcas de seus donos.</span>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

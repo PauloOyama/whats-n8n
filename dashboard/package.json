@@ -1,0 +1,19 @@
+{
+  "name": "whats-n8n-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Painel web do whats-n8n: fluxos do n8n e mensagens agendadas",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "multer": "2.0.2",
+    "pg": "8.16.3"
+  }
+}

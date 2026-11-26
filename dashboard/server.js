@@ -145,7 +145,7 @@ app.get('/api/schedules', wrap(async (req, res) => {
       FROM scheduled_messages s LEFT JOIN whatsapp_groups g ON g.id = s.phone
       WHERE ${STATUS_FILTER[status]}
         AND ($1 = '' OR s.text ILIKE '%' || $1 || '%' OR s.phone LIKE '%' || $1 || '%' OR g.subject ILIKE '%' || $1 || '%')
-      ORDER BY ${order} LIMIT 10 OFFSET $2`, [search, page * 10]);
+      ORDER BY ${order} LIMIT 50 OFFSET $2`, [search, page * 50]);
   const [counts] = await q(app$, `SELECT
       count(*) FILTER (WHERE status IN ('pending','sending'))::int AS pending,
       count(*) FILTER (WHERE status = 'sent')::int AS sent,

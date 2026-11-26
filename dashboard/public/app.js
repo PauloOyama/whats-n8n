@@ -1,6 +1,6 @@
 // Painel whats-n8n: carrega a API (/api/*), preenche a página e cuida da fila e do formulário.
 const TZ = 'America/Sao_Paulo';
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 50;
 const REFRESH_MS = 20000;
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -138,6 +138,7 @@ async function loadQueue() {
   const r = await api(`/api/schedules?${p}`);
   queue.total = r.total;
   for (const [k, v] of Object.entries(r.counts)) { const el = $(`[data-count="${k}"]`); if (el) el.textContent = v; }
+  $('.queue__scroll').scrollTop = 0;
   bind('queue').innerHTML = r.items.length ? r.items.map(queueRow).join('')
     : `<tr class="queue__empty"><td colspan="6">${queue.q ? 'Nada encontrado com essa busca.' : EMPTY[queue.status]}</td></tr>`;
   const from = r.total ? queue.page * PAGE_SIZE + 1 : 0, to = Math.min(r.total, (queue.page + 1) * PAGE_SIZE);

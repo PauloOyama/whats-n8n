@@ -57,7 +57,7 @@ ao recarregar a página. Mudanças em `server.js` ou `flows.js` pedem `docker co
 | `GET /api/health` | Verificação de saúde (usada pelo Docker). |
 | `GET /api/overview` | Conexão, contagens do dia, gráfico de 14 dias, próximos envios, últimas mensagens. |
 | `GET /api/flows` | Os 4 workflows com estado, métricas de 24 h, erros e links para o n8n. |
-| `GET /api/schedules?status=pending\|sent\|failed\|canceled&q=&page=` | Fila paginada (10 por página). |
+| `GET /api/schedules?status=pending\|sent\|failed\|canceled&q=&page=` | Fila paginada (50 por página; a lista rola dentro do cartão). |
 | `GET /api/schedules/:id/media` | O arquivo do agendamento (ou redireciona para a `media_url`). |
 | `POST /api/schedules` | `multipart/form-data`: `to`, `text`, `date` (AAAA-MM-DD), `time` (HH:MM), `file`. Retorna 422 com `{errors: {campo: motivo}}` quando algo falta. |
 | `POST /api/schedules/:id/cancel` | Pendente → cancelada. |

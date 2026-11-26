@@ -125,6 +125,7 @@
         </div>
       </div>
       <div class="card m-nolift queue" data-visual>
+        <div class="queue__scroll" tabindex="0" role="region" aria-label="Lista de mensagens, role para ver mais">
         <table class="queue__table">
           <thead>
             <tr><th scope="col">Envio</th><th scope="col">Para</th><th scope="col">Mensagem</th><th scope="col">Arquivo</th><th scope="col">Situação</th><th scope="col"><span class="sr-only">Ações</span></th></tr>
@@ -133,6 +134,7 @@
             <tr class="queue__empty"><td colspan="6">Carregando a fila</td></tr>
           </tbody>
         </table>
+        </div>
         <div class="queue__foot">
           <p class="t-small muted" data-bind="queue-info" role="status"></p>
           <div class="btn-row">

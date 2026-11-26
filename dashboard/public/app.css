@@ -19,12 +19,16 @@ body { min-width: 1200px; background: var(--bg); }
 .tab__n { margin-left: var(--s-1); font-variant-numeric: tabular-nums; }
 .field--search { width: 320px; }
 .queue { padding: 0; overflow: hidden; }
+/* a lista rola dentro do cartão; o cabeçalho da tabela fica fixo */
+.queue__scroll { max-height: min(560px, calc(100vh - 340px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.queue__scroll:focus-visible { outline: 2px solid var(--action); outline-offset: -2px; }
+.queue__table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .queue__table { width: 100%; border-collapse: collapse; font-size: var(--t-body); }
 .queue__table th { text-align: left; font: 500 var(--t-label)/1.4 var(--font-text); color: var(--muted); padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--line); }
 .queue__table td { padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--line); vertical-align: middle; }
 .queue__table tbody tr:last-child td { border-bottom: 0; }
 .queue__table tbody tr:not(.queue__empty):hover { background: color-mix(in oklab, var(--ink) 3%, transparent); }
-.queue__when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.queue__when { white-space: nowrap; }
 .queue__when small, .queue__to small { display: block; color: var(--muted); font-size: var(--t-small); }
 .queue__to { max-width: 260px; }
 .queue__to strong { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

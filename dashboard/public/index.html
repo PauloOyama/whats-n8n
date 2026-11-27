@@ -59,6 +59,7 @@
     <a class="nav__logo" href="#top"><span class="mark" data-mark="stack" aria-hidden="true"></span>whats-n8n</a>
     <nav class="nav__links" aria-label="Principal">
       <div class="nav__item"><a class="nav__link" href="#fila">Fila</a></div>
+      <div class="nav__item"><a class="nav__link" href="#respostas">Respostas</a></div>
       <div class="nav__item"><a class="nav__link" href="#fluxos">Fluxos</a></div>
       <div class="nav__item"><a class="nav__link" href="#envios">Envios</a></div>
     </nav>
@@ -154,8 +155,9 @@
         </div>
         <form class="form" id="form-novo" novalidate>
           <div class="field field--full field--suggest">
-            <label for="f-to">Para</label>
-            <input id="f-to" name="to" type="text" autocomplete="off" placeholder="Nome do contato, do grupo ou telefone com DDD"
+            <label for="f-to">Para <span class="muted">(um ou vários; cada um recebe individualmente)</span></label>
+            <ul class="chips" data-bind="to-chips" aria-label="Destinos escolhidos" hidden></ul>
+            <input id="f-to" name="to" type="text" autocomplete="off" placeholder="Adicione contatos, grupos ou telefones com DDD"
               role="combobox" aria-expanded="false" aria-controls="f-to-list" aria-autocomplete="list" aria-describedby="f-to-err">
             <ul class="suggest" id="f-to-list" role="listbox" aria-label="Sugestões de contatos e grupos" hidden></ul>
             <p class="field__error" id="f-to-err" hidden></p>
@@ -168,7 +170,36 @@
           <div class="field">
             <label for="f-time">Hora</label>
             <input id="f-time" name="time" type="time" required aria-describedby="f-time-err">
+            <p class="t-small muted" id="f-time-hint" role="status" hidden></p>
             <p class="field__error" id="f-time-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-repeat">Repetir</label>
+            <select id="f-repeat" name="repeat" aria-describedby="f-repeat-err">
+              <option value="none" selected>Não repete</option>
+              <option value="daily">Todo dia</option>
+              <option value="weekly">Toda semana</option>
+              <option value="monthly">Todo mês</option>
+              <option value="custom">A cada…</option>
+            </select>
+            <p class="field__error" id="f-repeat-err" hidden></p>
+          </div>
+          <div class="field" data-repeat-until hidden>
+            <label for="f-repeat-until">Até o dia <span class="muted">(opcional)</span></label>
+            <input id="f-repeat-until" name="repeat_until" type="date" aria-describedby="f-repeat-until-err">
+            <p class="field__error" id="f-repeat-until-err" hidden></p>
+          </div>
+          <div class="field field--full field--every" data-repeat-custom hidden>
+            <label for="f-repeat-every">A cada</label>
+            <div class="every">
+              <input id="f-repeat-every" name="repeat_every" type="number" min="1" max="365" step="1" value="3" aria-describedby="f-repeat-every-err">
+              <select id="f-repeat-unit" name="repeat_unit" aria-label="Unidade da repetição">
+                <option value="day" selected>dias</option>
+                <option value="week">semanas</option>
+                <option value="month">meses</option>
+              </select>
+            </div>
+            <p class="field__error" id="f-repeat-every-err" hidden></p>
           </div>
           <div class="field field--full">
             <label for="f-text">Mensagem</label>
@@ -198,6 +229,64 @@
               <span class="bubble__time" data-bind="pv-time">--:--</span>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="respostas" aria-labelledby="respostas-h">
+    <div class="wrap grid">
+      <div class="span-12">
+        <div class="section-head">
+          <h2 id="respostas-h">Respostas automáticas. <span class="muted">Quando chegar a palavra, o bot responde.</span></h2>
+        </div>
+        <form class="form form--reply" id="form-reply" novalidate>
+          <div class="field">
+            <label for="r-keyword">Palavra</label>
+            <input id="r-keyword" name="keyword" type="text" maxlength="100" autocomplete="off" placeholder="pix" aria-describedby="r-keyword-err">
+            <p class="field__error" id="r-keyword-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="r-match">Quando a mensagem</label>
+            <select id="r-match" name="match_type" aria-describedby="r-match-err">
+              <option value="exact">É exatamente a palavra</option>
+              <option value="contains" selected>Contém a palavra</option>
+              <option value="starts_with">Começa com a palavra</option>
+            </select>
+            <p class="field__error" id="r-match-err" hidden></p>
+          </div>
+          <div class="field">
+            <label for="r-priority">Prioridade</label>
+            <input id="r-priority" name="priority" type="number" min="0" max="1000" step="1" value="100" aria-describedby="r-priority-hint r-priority-err">
+            <p class="t-small muted" id="r-priority-hint">Menor é conferida antes. Vale a primeira que bater.</p>
+            <p class="field__error" id="r-priority-err" hidden></p>
+          </div>
+          <div class="field field--full">
+            <label for="r-reply">Resposta</label>
+            <textarea id="r-reply" name="reply" rows="4" maxlength="4000" placeholder="Olá {nome}! Minha chave Pix é…" aria-describedby="r-reply-hint r-reply-err"></textarea>
+            <p class="t-small muted" id="r-reply-hint">Use <code>{nome}</code> para colocar o nome do contato.</p>
+            <p class="field__error" id="r-reply-err" hidden></p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn--primary" type="submit" data-bind="reply-submit">Salvar resposta</button>
+            <button class="btn btn--secondary" type="button" data-bind="reply-cancel" hidden>Cancelar edição</button>
+          </div>
+          <p class="form__status" role="status" data-reply-status></p>
+        </form>
+      </div>
+      <div class="span-12">
+        <div class="card m-nolift queue">
+          <div class="queue__scroll" tabindex="0" role="region" aria-label="Lista de respostas automáticas, role para ver mais">
+          <table class="queue__table">
+            <thead>
+              <tr><th scope="col">Palavra</th><th scope="col">Quando</th><th scope="col">Resposta</th><th scope="col">Prioridade</th><th scope="col">Situação</th><th scope="col"><span class="sr-only">Ações</span></th></tr>
+            </thead>
+            <tbody data-bind="replies">
+              <tr class="queue__empty"><td colspan="6">Carregando as respostas</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <div class="queue__foot"><p class="t-small muted" data-bind="replies-info" role="status"></p></div>
         </div>
       </div>
     </div>

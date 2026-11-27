@@ -7,9 +7,9 @@ export const FLOWS = [
     title: 'Agenda mensagens',
     trigger: 'Formulário, painel ou API',
     steps: [
-      'Recebe destino, texto, arquivo e horário',
-      'Confere o telefone ou acha o grupo pelo nome',
-      'Grava na fila de envio',
+      'Recebe um ou vários destinos, texto, arquivo, horário e repetição',
+      'Confere os telefones e acha os grupos pelo nome',
+      'Grava uma linha por destino na fila de envio',
     ],
   },
   {
@@ -21,6 +21,7 @@ export const FLOWS = [
       'Separa até 20 mensagens vencidas',
       'Envia texto ou mídia, 3 s entre cada uma',
       'Marca como enviada ou tenta de novo (até 3 vezes)',
+      'Se a mensagem repete, a próxima já entra na fila',
     ],
   },
   {

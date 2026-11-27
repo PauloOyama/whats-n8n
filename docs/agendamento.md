@@ -65,9 +65,12 @@ Abra **http://localhost:5678/form/agendar** (no navegador, fora do editor) e pre
 
 | Campo | Obrigatório | Descrição |
 |---|---|---|
-| `to` | sim | Telefone, ID ou nome do grupo (`phone` e `group` também são aceitos). |
+| `to` | sim | Telefone, ID ou nome do grupo (`phone` e `group` também são aceitos). Pode ser uma **lista** (até 50): cada destino recebe a mensagem individualmente. |
 | `text` | sim, se não houver mídia | Texto ou legenda. |
-| `send_at` | não | `AAAA-MM-DD HH:MM` (Brasília) ou ISO 8601 com fuso. Sem ele = agora. |
+| `send_at` | não | `AAAA-MM-DD HH:MM` (Brasília) ou ISO 8601 com fuso. Sem ele = agora. Com repetição, é o primeiro envio. |
+| `repeat` | não | `daily`, `weekly` ou `monthly`. |
+| `repeat_every` + `repeat_unit` | não | Repetição personalizada: `3` + `day` = a cada 3 dias; `2` + `week`; `6` + `month`. De 1 a 365. |
+| `repeat_until` | não | `AAAA-MM-DD`: último dia em que a mensagem pode sair. Sem ele, repete até ser cancelada. |
 | `media_url` | não | URL pública do arquivo (a Evolution baixa na hora do envio). |
 | `media_base64` | não | Arquivo em base64 (alternativa a `media_url`). |
 | `media_mimetype` | recomendado com base64 | Ex.: `image/jpeg`, `video/mp4`, `application/pdf`. |
@@ -87,6 +90,20 @@ curl -X POST http://localhost:5678/webhook/agendar-api -H "Content-Type: applica
        "media_url": "https://exemplo.com/foto.jpg"}'
 ```
 
+Vários destinos (cada um recebe no privado ou no próprio grupo) e repetição:
+
+```bash
+# Mesma mensagem para 2 contatos e 1 grupo, toda segunda às 8h, até o fim do ano
+curl -X POST http://localhost:5678/webhook/agendar-api -H "Content-Type: application/json" \
+  -d '{"to": ["11999999999", "11988888888", "Família Silva"], "text": "Bom dia! 🌞",
+       "send_at": "2026-11-30 08:00", "repeat": "weekly", "repeat_until": "2026-12-31"}'
+
+# A cada 3 dias
+curl -X POST http://localhost:5678/webhook/agendar-api -H "Content-Type: application/json" \
+  -d '{"to": "11999999999", "text": "Lembrete do remédio", "send_at": "2026-12-01 09:00",
+       "repeat_every": 3, "repeat_unit": "day"}'
+```
+
 PowerShell enviando um vídeo do computador:
 
 ```powershell
@@ -102,8 +119,36 @@ Invoke-RestMethod -Method Post -Uri http://localhost:5678/webhook/agendar-api `
 Resposta de sucesso:
 
 ```json
-{"id":"12","destino":"120363025246125486@g.us","envio_em":"01/12/2026 09:00","tipo":"video","status":"pending"}
+{"id":"12","destino":"120363025246125486@g.us","envio_em":"01/12/2026 09:00","tipo":"video","status":"pending",
+ "ids":["12"],"destinos":["120363025246125486@g.us"],"total":1,"repete":null}
 ```
+
+Com vários destinos, `ids`/`destinos` trazem todas as linhas criadas (`id` e `destino` são as do primeiro).
+
+## Vários destinos
+
+Cada destino vira **uma linha** na fila: sai individualmente (no privado do contato ou no grupo), aparece
+separada no painel e pode ser cancelada ou reenviada sem afetar as outras. Se o mesmo grupo for informado
+duas vezes (pelo nome e pelo ID), só uma linha é criada. Se **qualquer** destino for inválido, nada é gravado.
+
+- O envio leva ~3 s por mensagem (até 20 por minuto), então 50 destinos saem em uns 3 minutos.
+- Com arquivo, cada linha guarda sua cópia do arquivo no banco: um vídeo de 15 MB para 30 destinos ocupa
+  ~450 MB até a limpeza. Para arquivos grandes e muitos destinos, prefira `media_url`.
+
+## Mensagens recorrentes
+
+No painel, escolha **Repetir** (todo dia, toda semana, todo mês ou "a cada N dias/semanas/meses") e,
+se quiser, **Até o dia**. Pela API, use `repeat` ou `repeat_every` + `repeat_unit` (tabela acima).
+
+Como funciona (trigger no banco, `db/init/03-recorrencia.sql`):
+
+- Só a **próxima** ocorrência fica na fila. Quando ela é enviada (ou falha nas 3 tentativas), o banco cria a
+  seguinte com o mesmo conteúdo. Na fila do painel ela aparece com **↻ toda semana**, **↻ a cada 3 dias** etc.
+- A conta parte sempre do primeiro envio: "todo mês, começando dia 31" sai no último dia dos meses curtos e
+  volta para o dia 31 nos outros.
+- Se o n8n ficou parado, os horários perdidos são pulados (não chega uma rajada de mensagens atrasadas).
+- **Cancelar** a ocorrência pendente **para a série**. **Enviar de novo** nela retoma a série.
+- Com vários destinos, cada destino tem a sua série. Para parar todas, cancele cada uma (ou use SQL, abaixo).
 
 Em caso de erro (telefone inválido, grupo não encontrado, sem texto nem arquivo...) a resposta é
 `{"message":"Error in workflow"}` e o motivo aparece em **Executions** no n8n.
@@ -131,6 +176,8 @@ A cada minuto o workflow 02:
 3. Sucesso → `sent`, `sent_at` preenchido e registro em `message_log`.
 4. Erro → volta para `pending` com o erro em `error`; na 3ª falha vira `failed`.
 
+Se a mensagem é recorrente, ao sair da fila (passo 3, ou na 3ª falha) o banco já cria a próxima ocorrência.
+
 Os workflows 01 e 02 **não salvam execuções com sucesso** (para não duplicar arquivos grandes no banco
 do n8n); execuções com erro continuam aparecendo em **Executions**. O resultado de cada envio fica
 na tabela `scheduled_messages`.
@@ -154,10 +201,15 @@ WHERE status = 'sending' AND send_at < now() - interval '10 minutes';
 
 -- Liberar espaço: apagar agendamentos enviados há mais de 30 dias (inclui os arquivos)
 DELETE FROM scheduled_messages WHERE status IN ('sent', 'canceled') AND send_at < now() - interval '30 days';
+
+-- Séries recorrentes ativas
+SELECT series_id, phone, repeat_every, repeat_unit, repeat_until, send_at AS proximo FROM scheduled_messages
+WHERE status = 'pending' AND series_id IS NOT NULL ORDER BY send_at;
+
+-- Parar uma série
+UPDATE scheduled_messages SET status = 'canceled' WHERE status = 'pending' AND series_id = 42;
 ```
 
-## Mensagens recorrentes
-
-Para algo que se repete (ex.: toda segunda às 8h), crie um workflow novo no n8n:
+Para repetições que o painel não cobre (ex.: só em dias úteis), dá para criar um workflow no n8n:
 **Schedule Trigger** (Cron) → **HTTP Request** `POST http://localhost:5678/webhook/agendar-api`
 com o JSON da mensagem (sem `send_at`, para enviar na hora).

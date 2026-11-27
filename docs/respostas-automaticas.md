@@ -18,7 +18,10 @@ O workflow **03 - Responder mensagens** recebe cada mensagem nova da Evolution A
 
 ## Regras de palavra-chave
 
-As regras ficam na tabela `auto_replies`. Exemplos que vêm instalados:
+As regras ficam na tabela `auto_replies`. O jeito mais fácil de cadastrar, editar, ligar/desligar ou apagar
+é pelo painel, na seção **Respostas** (http://localhost:3000/#respostas). O SQL abaixo continua funcionando.
+
+Exemplos que vêm instalados:
 
 | keyword | match_type | resposta |
 |---|---|---|

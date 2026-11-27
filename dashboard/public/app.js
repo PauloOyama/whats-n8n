@@ -36,6 +36,12 @@ function who(r) {
   if (String(r.phone).endsWith('@g.us')) return { name: 'Grupo', meta: r.phone };
   return { name: r.contact_name || phone(r.phone), meta: r.contact_name ? phone(r.phone) : 'contato' };
 }
+const UNIT = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'] };
+function repeatLabel(every, unit) {
+  const n = Number(every);
+  if (n === 1) return { day: 'todo dia', week: 'toda semana', month: 'todo mês' }[unit] ?? '';
+  return `a cada ${n} ${UNIT[unit]?.[1] ?? unit}`;
+}
 const MEDIA_LABEL = { image: 'Foto', video: 'Vídeo', document: 'Documento' };
 
 // ---------------------------------------------------------------- visão geral
@@ -109,6 +115,7 @@ const queue = { status: 'pending', q: '', page: 0, total: 0 };
 function queueRow(r) {
   const w = who(r);
   const sentInfo = r.status === 'sent' && r.sent_at ? `<small>saiu ${esc(when(r.sent_at))}</small>` : '';
+  const repeatInfo = r.repeat_every ? `<span class="queue__repeat" title="Cancelar esta ocorrência para a repetição">↻ ${esc(repeatLabel(r.repeat_every, r.repeat_unit))}${r.repeat_until ? ` até ${esc(r.repeat_until)}` : ''}</span>` : '';
   let thumb = '<span class="muted">—</span>';
   if (r.has_media) {
     const url = `/api/schedules/${r.id}/media`;
@@ -119,10 +126,10 @@ function queueRow(r) {
   const label = { pending: 'Pendente', sending: 'Enviando', sent: 'Enviada', failed: 'Falhou', canceled: 'Cancelada' }[r.status];
   const tries = r.attempts > 1 || r.status === 'failed' ? ` · ${r.attempts} tentativas` : '';
   let action = '';
-  if (r.status === 'pending') action = `<button class="btn btn--secondary btn--sm" type="button" data-act="cancel" data-id="${r.id}">Cancelar envio</button>`;
+  if (r.status === 'pending') action = `<button class="btn btn--secondary btn--sm" type="button" data-act="cancel" data-id="${r.id}">${r.repeat_every ? 'Cancelar e parar repetição' : 'Cancelar envio'}</button>`;
   if (r.status === 'failed' || r.status === 'canceled') action = `<button class="btn btn--secondary btn--sm" type="button" data-act="retry" data-id="${r.id}">Enviar de novo</button>`;
   return `<tr>
-    <td class="queue__when">${esc(when(r.send_at))}${sentInfo}</td>
+    <td class="queue__when">${esc(when(r.send_at))}${sentInfo}${repeatInfo}</td>
     <td class="queue__to"><strong>${esc(w.name)}</strong><small>${esc(w.meta)}</small></td>
     <td class="queue__msg"><p>${esc(r.text || (r.media_filename ? r.media_filename : ''))}</p>${r.error ? `<small>${esc(r.error.slice(0, 140))}</small>` : ''}</td>
     <td>${thumb}</td>
@@ -177,9 +184,33 @@ function setupQueue() {
 const form = $('#form-novo');
 const toInput = $('#f-to');
 const list = $('#f-to-list');
-let picked = null;       // { value, name, meta } escolhido na lista
+const MAX_RECIPIENTS = 50;
+let recipients = [];     // [{ value, name, kind: 'contact'|'group'|'raw', meta }] — cada um recebe individualmente
 let options = [];
 let active = -1;
+
+const KIND_LABEL = { contact: 'Contato', group: 'Grupo', raw: 'A conferir' };
+function renderChips() {
+  const ul = bind('to-chips');
+  ul.innerHTML = recipients.map((r, i) => `<li class="chip"><span class="chip__kind">${KIND_LABEL[r.kind]}</span>
+      <span class="chip__name" title="${esc(r.name)}">${esc(r.name)}</span>
+      <button class="chip__x" type="button" data-rm="${i}" aria-label="Remover ${esc(r.name)}">×</button></li>`).join('');
+  ul.hidden = !recipients.length;
+}
+function addRecipient(r) {
+  const status = $('[data-form-status]', form);
+  if (recipients.some((x) => x.value === r.value)) { status.textContent = `${r.name} já está na lista.`; return; }
+  if (recipients.length >= MAX_RECIPIENTS) { status.textContent = `No máximo ${MAX_RECIPIENTS} destinos por agendamento.`; return; }
+  status.textContent = '';
+  recipients.push(r); renderChips(); preview();
+}
+function addTyped() {
+  const v = toInput.value.trim();
+  if (!v) return false;
+  addRecipient({ value: v, name: v, kind: 'raw', meta: /^[\d\s()+\-.]+$/.test(v) ? 'telefone' : 'contato ou grupo' });
+  toInput.value = ''; showList([]);
+  return true;
+}
 
 function showList(items) {
   options = items; active = -1;
@@ -190,12 +221,23 @@ function showList(items) {
 }
 function choose(i) {
   const o = options[i]; if (!o) return;
-  picked = o; toInput.value = o.name; showList([]); preview();
+  toInput.value = ''; showList([]);
+  addRecipient({ value: o.value, name: o.name, kind: o.kind, meta: o.meta });
+  toInput.focus();
 }
 function setupSuggest() {
   let timer;
+  bind('to-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rm]');
+    if (!b) return;
+    recipients.splice(Number(b.dataset.rm), 1); renderChips(); preview(); toInput.focus();
+  });
+  toInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !toInput.value && recipients.length) { recipients.pop(); renderChips(); preview(); }
+    else if (e.key === 'Enter' && (list.hidden || active < 0)) { e.preventDefault(); addTyped(); }
+  });
   toInput.addEventListener('input', () => {
-    picked = null; preview();
+    preview();
     clearTimeout(timer);
     const term = toInput.value.trim();
     if (term.length < 2) { showList([]); return; }
@@ -217,9 +259,13 @@ function setupSuggest() {
 
 let mediaUrl = null;
 function preview() {
-  const name = picked?.name || toInput.value.trim();
-  bind('pv-name').textContent = name || 'Escolha para quem enviar';
-  bind('pv-meta').textContent = picked ? (picked.kind === 'group' ? picked.meta : phone(picked.meta)) : (/^[\d\s()+-]{10,}$/.test(name) ? 'telefone' : 'contato ou grupo');
+  const first = recipients[0];
+  const name = first?.name || toInput.value.trim();
+  const extra = recipients.length - 1;
+  bind('pv-name').textContent = !name ? 'Escolha para quem enviar' : extra > 0 ? `${name} e mais ${extra}` : name;
+  bind('pv-meta').textContent = extra > 0 ? `${recipients.length} destinos · cada um recebe individualmente`
+    : first ? (first.kind === 'group' ? first.meta : first.kind === 'contact' ? phone(first.meta) : first.meta)
+    : (/^[\d\s()+-]{10,}$/.test(name) ? 'telefone' : 'contato ou grupo');
   bind('pv-initial').textContent = (name.match(/[\p{L}\d]/u)?.[0] ?? '?').toUpperCase();
   const text = $('#f-text').value;
   bind('pv-text').textContent = text || ($('#f-file').files[0] ? '' : 'A mensagem aparece aqui enquanto você escreve.');
@@ -238,24 +284,62 @@ function previewFile() {
   preview();
 }
 
-function defaultWhen() {
-  const d = new Date(Date.now() + 5 * 60000);
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .formatToParts(d).map((p) => [p.type, p.value]));
-  $('#f-date').value = `${parts.year}-${parts.month}-${parts.day}`;
-  $('#f-time').value = `${parts.hour}:${parts.minute}`;
+// Dia/Hora mostram o horário de agora e acompanham o relógio até você mexer neles.
+let whenTouched = false;
+let dateTouched = false;   // o usuário escolheu o dia de propósito
+function nowParts(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
-
+function defaultWhen() {
+  const { date, time } = nowParts();
+  if ($('#f-date').value !== date) $('#f-date').value = date;
+  if ($('#f-time').value !== time) $('#f-time').value = time;
+  bind('pv-time').textContent = time;
+}
+function followClock() {
+  whenTouched = false; dateTouched = false; defaultWhen(); timeHint('');
+}
+function timeHint(msg) {
+  const p = $('#f-time-hint'); p.textContent = msg; p.hidden = !msg;
+}
+// Hora escolhida sem mexer no dia: se já passou hoje, vai para amanhã (evita enviar na hora sem querer).
+function autoDay() {
+  if (dateTouched) return;
+  const t = $('#f-time').value;
+  if (!/^\d{2}:\d{2}$/.test(t)) return;
+  const now = nowParts();
+  const tomorrow = nowParts(new Date(Date.now() + 864e5)).date;
+  const date = t < now.time ? tomorrow : now.date;
+  $('#f-date').value = date;
+  timeHint(date === tomorrow ? `Fica para amanhã: ${t} de hoje já passou. Se quiser outro dia, mude o campo Dia.` : '');
+}
 function clearErrors() {
   $$('.field__error', form).forEach((p) => { p.hidden = true; p.textContent = ''; });
   $$('[aria-invalid]', form).forEach((el) => el.removeAttribute('aria-invalid'));
 }
-const FIELD = { to: '#f-to', text: '#f-text', date: '#f-date', time: '#f-time', file: '#f-file' };
+const FIELD = { to: '#f-to', text: '#f-text', date: '#f-date', time: '#f-time', file: '#f-file',
+  repeat: '#f-repeat', repeat_every: '#f-repeat-every', repeat_until: '#f-repeat-until' };
+
+function syncRepeat() {
+  const mode = $('#f-repeat').value;
+  $('[data-repeat-custom]', form).hidden = mode !== 'custom';
+  $('[data-repeat-until]', form).hidden = mode === 'none';
+}
 
 function setupForm() {
-  defaultWhen();
+  followClock();
   ['#f-text', '#f-time'].forEach((s) => $(s).addEventListener('input', preview));
+  ['#f-date', '#f-time'].forEach((s) => ['input', 'change'].forEach((ev) => $(s).addEventListener(ev, (e) => { if (e.isTrusted) whenTouched = true; })));
+  ['input', 'change'].forEach((ev) => {
+    $('#f-date').addEventListener(ev, (e) => { if (e.isTrusted) { dateTouched = true; timeHint(''); } });
+    $('#f-time').addEventListener(ev, (e) => { if (e.isTrusted) autoDay(); });
+  });
+  setInterval(() => { if (!whenTouched) defaultWhen(); }, 10000);
   $('#f-file').addEventListener('change', previewFile);
+  $('#f-repeat').addEventListener('change', syncRepeat);
+  syncRepeat();
   preview();
 
   form.addEventListener('submit', async (e) => {
@@ -263,16 +347,22 @@ function setupForm() {
     clearErrors();
     const status = $('[data-form-status]', form);
     const btn = $('button[type="submit"]', form);
+    addTyped(); // texto que ficou no campo "Para" também entra
     const fd = new FormData(form);
-    fd.set('to', picked && toInput.value.trim() === picked.name ? picked.value : toInput.value.trim());
+    fd.delete('to');
+    if (fd.get('repeat') !== 'custom') { fd.delete('repeat_every'); fd.delete('repeat_unit'); }
+    recipients.forEach((r) => fd.append('to', r.value));
     if (!$('#f-file').files[0]) fd.delete('file');
     btn.disabled = true;
     const slow = setTimeout(() => { status.textContent = 'Enviando'; }, 300);
     try {
       const r = await api('/api/schedules', { method: 'POST', body: fd });
       clearTimeout(slow);
-      status.textContent = `Mensagem agendada para ${r.envio_em}. Ela já aparece na fila.`;
-      form.reset(); picked = null; previewFile(); defaultWhen(); preview();
+      const rep = r.repete ? ` Repete ${repeatLabel(r.repete.a_cada, r.repete.unidade)}${r.repete.ate ? ' até o dia escolhido' : ''}.` : '';
+      status.textContent = (r.total > 1
+        ? `Mensagem agendada para ${r.total} destinos a partir de ${r.envio_em}. Cada um recebe individualmente e já aparece na fila.`
+        : `Mensagem agendada para ${r.envio_em}. Ela já aparece na fila.`) + rep;
+      form.reset(); recipients = []; renderChips(); previewFile(); syncRepeat(); followClock(); preview();
       Object.assign(queue, { status: 'pending', page: 0 });
       $$('.tabs .tab').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.status === 'pending')));
       await Promise.all([loadQueue(), loadOverview()]);
@@ -294,16 +384,141 @@ function setupForm() {
   });
 }
 
+// ---------------------------------------------------------------- respostas automáticas
+const replyForm = $('#form-reply');
+const MATCH_LABEL = { exact: 'É exatamente', contains: 'Contém', starts_with: 'Começa com' };
+const REPLY_FIELD = { keyword: '#r-keyword', match_type: '#r-match', reply: '#r-reply', priority: '#r-priority' };
+let replies = [];
+let editingId = null;
+let confirmDelete = null; // id com o botão "Apagar" pedindo confirmação
+
+function replyRow(r) {
+  const del = confirmDelete === r.id
+    ? `<button class="btn btn--secondary btn--sm" type="button" data-ract="delete" data-id="${r.id}">Confirmar exclusão</button>`
+    : `<button class="btn btn--secondary btn--sm" type="button" data-ract="ask-delete" data-id="${r.id}">Apagar</button>`;
+  return `<tr class="${r.active ? '' : 'reply__off'}">
+    <td class="reply__kw">${esc(r.keyword)}</td>
+    <td>${esc(MATCH_LABEL[r.match_type] ?? r.match_type)}</td>
+    <td class="queue__msg"><p>${esc(r.reply)}</p></td>
+    <td>${r.priority}</td>
+    <td><span class="status ${r.active ? 'status--on' : ''}">${r.active ? 'Ativa' : 'Desligada'}</span></td>
+    <td class="queue__actions">
+      <button class="btn btn--secondary btn--sm" type="button" data-ract="edit" data-id="${r.id}">Editar</button>
+      <button class="btn btn--secondary btn--sm" type="button" data-ract="toggle" data-id="${r.id}">${r.active ? 'Desligar' : 'Ligar'}</button>
+      ${del}
+    </td>
+  </tr>`;
+}
+
+function renderReplies() {
+  bind('replies').innerHTML = replies.length ? replies.map(replyRow).join('')
+    : '<tr class="queue__empty"><td colspan="6">Nenhuma resposta cadastrada. Crie a primeira ao lado.</td></tr>';
+  const on = replies.filter((r) => r.active).length;
+  bind('replies-info').textContent = replies.length ? `${replies.length} regras, ${on} ativas. Valem na próxima mensagem que chegar.` : '';
+}
+
+// o id vem do Postgres como texto (BIGSERIAL); converte para número para comparar
+const fetchReplies = async () => { replies = (await api('/api/replies')).map((r) => ({ ...r, id: Number(r.id) })); };
+async function loadReplies() {
+  if (editingId || confirmDelete) return; // não redesenha no meio de uma edição/confirmação
+  await fetchReplies();
+  renderReplies();
+}
+
+function clearReplyErrors() {
+  $$('.field__error', replyForm).forEach((p) => { p.hidden = true; p.textContent = ''; });
+  $$('[aria-invalid]', replyForm).forEach((el) => el.removeAttribute('aria-invalid'));
+}
+
+function stopEditing() {
+  editingId = null;
+  replyForm.reset(); clearReplyErrors();
+  bind('reply-submit').textContent = 'Salvar resposta';
+  bind('reply-cancel').hidden = true;
+}
+
+function setupReplies() {
+  const status = $('[data-reply-status]', replyForm);
+  bind('reply-cancel').addEventListener('click', () => { stopEditing(); status.textContent = ''; loadReplies().catch(report); });
+
+  replyForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearReplyErrors();
+    const body = Object.fromEntries(new FormData(replyForm));
+    const btn = bind('reply-submit');
+    btn.disabled = true;
+    try {
+      const url = editingId ? `/api/replies/${editingId}` : '/api/replies';
+      await api(url, { method: editingId ? 'PUT' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const kw = body.keyword.trim();
+      const warn = body.match_type === 'contains' && kw.length <= 3
+        ? ` Atenção: com "Contém", "${kw}" também bate dentro de outras palavras. Para cumprimentos prefira "É exatamente".` : '';
+      status.textContent = `${editingId ? 'Resposta atualizada' : 'Resposta criada'}: "${kw}".${warn}`;
+      stopEditing();
+      await loadReplies();
+    } catch (err) {
+      const errors = err.body?.errors;
+      if (errors) {
+        const keys = Object.keys(errors);
+        for (const k of keys) {
+          const input = $(REPLY_FIELD[k]); const p = $(`#${input.id}-err`);
+          input.setAttribute('aria-invalid', 'true'); p.textContent = errors[k]; p.hidden = false;
+        }
+        $(REPLY_FIELD[keys[0]]).focus();
+        status.textContent = keys.length === 1 ? 'Corrija 1 campo para salvar.' : `Corrija ${keys.length} campos para salvar.`;
+      } else status.textContent = err.message;
+    } finally { btn.disabled = false; }
+  });
+
+  bind('replies').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ract]');
+    if (!b) return;
+    const id = Number(b.dataset.id);
+    const act = b.dataset.ract;
+    if (act === 'edit') {
+      const r = replies.find((x) => x.id === id);
+      if (!r) return;
+      clearReplyErrors(); confirmDelete = null;
+      editingId = r.id;
+      $('#r-keyword').value = r.keyword; $('#r-match').value = r.match_type;
+      $('#r-reply').value = r.reply; $('#r-priority').value = r.priority;
+      bind('reply-submit').textContent = 'Salvar alterações';
+      bind('reply-cancel').hidden = false;
+      status.textContent = `Editando "${r.keyword}".`;
+      renderReplies();
+      $('#r-keyword').focus();
+      return;
+    }
+    if (act === 'ask-delete') { confirmDelete = id; renderReplies(); $(`[data-ract="delete"][data-id="${id}"]`)?.focus(); return; }
+    b.disabled = true;
+    try {
+      if (act === 'toggle') await api(`/api/replies/${id}/toggle`, { method: 'POST' });
+      if (act === 'delete') {
+        await api(`/api/replies/${id}`, { method: 'DELETE' });
+        if (editingId === id) stopEditing();
+      }
+      confirmDelete = null;
+      if (!editingId) await loadReplies();
+      else { await fetchReplies(); renderReplies(); }
+    } catch (err) { bind('replies-info').textContent = err.message; b.disabled = false; }
+  });
+  // clicar fora do "Confirmar exclusão" desiste de apagar
+  document.addEventListener('click', (e) => {
+    if (confirmDelete && !e.target.closest('[data-ract="delete"], [data-ract="ask-delete"]')) { confirmDelete = null; renderReplies(); }
+  });
+}
+
 // ---------------------------------------------------------------- início
 function report(err) { console.error(err); bind('updated').textContent = 'Não consegui falar com o painel. Confira: docker compose ps'; }
 async function refresh() {
   if (document.hidden) return;
-  await Promise.all([loadOverview(), loadFlows(), loadQueue()]).catch(report);
+  await Promise.all([loadOverview(), loadFlows(), loadQueue(), loadReplies()]).catch(report);
 }
 
 setupQueue();
 setupSuggest();
 setupForm();
+setupReplies();
 refresh();
 setInterval(refresh, REFRESH_MS);
 document.addEventListener('visibilitychange', refresh);

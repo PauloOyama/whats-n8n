@@ -141,6 +141,7 @@ app.get('/api/schedules', wrap(async (req, res) => {
   const order = status === 'pending' ? 's.send_at ASC' : 'coalesce(s.sent_at, s.send_at) DESC';
   const rows = await q(app$, `SELECT s.id, s.phone, g.subject AS group_name, s.text, s.send_at, s.status,
         s.attempts, s.error, s.sent_at, s.created_at, s.media_type, s.media_filename,
+        s.repeat_every, s.repeat_unit, to_char(s.repeat_until, 'DD/MM/YYYY') AS repeat_until,
         (s.media_url IS NOT NULL OR s.media_base64 IS NOT NULL) AS has_media, count(*) OVER()::int AS total
       FROM scheduled_messages s LEFT JOIN whatsapp_groups g ON g.id = s.phone
       WHERE ${STATUS_FILTER[status]}
@@ -205,18 +206,65 @@ async function resolveDestination(raw) {
     : 'Nenhum grupo com esse nome. Escolha um na lista de sugestões.' };
 }
 
+const MAX_DESTINATIONS = 50;
+
+// "AAAA-MM-DD HH:MM" no fuso do painel (America/Sao_Paulo), deslocado em ms
+function localNow(offsetMs = 0) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(Date.now() + offsetMs)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+
+// Repetição do formulário -> { repeat_every, repeat_unit, repeat_until } (ou {} se não repete)
+const REPEAT_PRESETS = { daily: [1, 'day'], weekly: [1, 'week'], monthly: [1, 'month'] };
+function parseRepeat(b, errors) {
+  const mode = String(b.repeat ?? 'none');
+  if (mode === 'none' || mode === '') return {};
+  let every, unit;
+  if (REPEAT_PRESETS[mode]) [every, unit] = REPEAT_PRESETS[mode];
+  else if (mode === 'custom') {
+    every = Number(b.repeat_every);
+    unit = String(b.repeat_unit ?? '');
+    if (!Number.isInteger(every) || every < 1 || every > 365) { errors.repeat_every = 'Use um número inteiro de 1 a 365.'; return {}; }
+    if (!['day', 'week', 'month'].includes(unit)) { errors.repeat_every = 'Escolha dias, semanas ou meses.'; return {}; }
+  } else { errors.repeat = 'Escolha como repetir.'; return {}; }
+  const until = String(b.repeat_until ?? '').trim();
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) errors.repeat_until = 'Escolha o último dia.';
+  else if (until && until < String(b.date ?? '')) errors.repeat_until = 'O último dia tem que ser depois do primeiro envio.';
+  return { repeat_every: every, repeat_unit: unit, ...(until ? { repeat_until: until } : {}) };
+}
+
+// Um ou vários destinos -> { to: [ids] } ou { error }. Cada destino recebe a mensagem individualmente.
+async function resolveDestinations(raw) {
+  const list = [...new Set([raw ?? []].flat().map((v) => String(v ?? '').trim()).filter(Boolean))];
+  if (!list.length) return { error: 'Escreva o telefone ou o nome do grupo.' };
+  if (list.length > MAX_DESTINATIONS) return { error: `No máximo ${MAX_DESTINATIONS} destinos por agendamento.` };
+  const results = await Promise.all(list.map(resolveDestination));
+  const bad = results.map((r, i) => r.error && (list.length === 1 ? r.error : `"${list[i]}": ${r.error}`)).filter(Boolean);
+  if (bad.length) return { error: bad.join(' ') };
+  return { to: [...new Set(results.map((r) => r.to))] }; // nome e ID do mesmo grupo = um destino só
+}
+
 app.post('/api/schedules', upload.single('file'), wrap(async (req, res) => {
   const b = req.body ?? {};
   const errors = {};
-  const dest = await resolveDestination(b.to);
+  const dest = await resolveDestinations(b.to);
   if (dest.error) errors.to = dest.error;
   const text = String(b.text ?? '').trim();
   if (!text && !req.file) errors.text = 'Escreva a mensagem ou anexe um arquivo.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date ?? ''))) errors.date = 'Escolha o dia do envio.';
   if (!/^\d{1,2}:\d{2}$/.test(String(b.time ?? ''))) errors.time = 'Escreva a hora no formato 14:30.';
+  // Horário no passado sairia na hora (o fluxo 02 envia tudo que já venceu): recusa, com 2 min de folga
+  if (!errors.date && !errors.time) {
+    const when = `${b.date} ${String(b.time).padStart(5, '0')}`;
+    if (when < localNow(-2 * 60000)) {
+      errors.time = `Esse horário já passou (${String(b.date).split('-').reverse().join('/')} às ${String(b.time).padStart(5, '0')}). Escolha um horário futuro ou mude o dia.`;
+    }
+  }
+  const repeat = parseRepeat(b, errors);
   if (Object.keys(errors).length) return res.status(422).json({ errors });
 
-  const payload = { to: dest.to, text, send_at: `${b.date} ${String(b.time).padStart(5, '0')}` };
+  const payload = { to: dest.to.length === 1 ? dest.to[0] : dest.to, text, send_at: `${b.date} ${String(b.time).padStart(5, '0')}`, ...repeat };
   if (req.file) {
     payload.media_base64 = req.file.buffer.toString('base64');
     payload.media_mimetype = req.file.mimetype;
@@ -230,7 +278,62 @@ app.post('/api/schedules', upload.single('file'), wrap(async (req, res) => {
   if (!r?.ok || !j.id) {
     return res.status(502).json({ error: 'O n8n não gravou o agendamento. Confira se o workflow 01 está ativo e veja as execuções com erro.' });
   }
-  res.status(201).json(j);
+  res.status(201).json({ ...j, ids: j.ids ?? [j.id], total: j.total ?? 1 });
+}));
+
+// ---------------------------------------------------------------- respostas automáticas
+// Regras da tabela auto_replies; o workflow 03 lê a tabela a cada mensagem, então vale na hora.
+const MATCH_TYPES = ['exact', 'contains', 'starts_with'];
+
+function validReply(b) {
+  const errors = {};
+  const keyword = String(b.keyword ?? '').trim();
+  const match_type = String(b.match_type ?? 'contains');
+  const reply = String(b.reply ?? '').trim();
+  const rawPriority = String(b.priority ?? '').trim();
+  const priority = rawPriority === '' ? 100 : Number(rawPriority);
+  if (!keyword) errors.keyword = 'Escreva a palavra que dispara a resposta.';
+  else if (keyword.length > 100) errors.keyword = 'Use no máximo 100 caracteres.';
+  if (!MATCH_TYPES.includes(match_type)) errors.match_type = 'Escolha como comparar.';
+  if (!reply) errors.reply = 'Escreva a resposta que o bot vai enviar.';
+  else if (reply.length > 4000) errors.reply = 'Use no máximo 4000 caracteres.';
+  if (!Number.isInteger(priority) || priority < 0 || priority > 1000) errors.priority = 'Use um número inteiro de 0 a 1000.';
+  return { errors, value: { keyword, match_type, reply, priority } };
+}
+
+const REPLY_COLS = 'id, keyword, match_type, reply, priority, active, created_at';
+
+app.get('/api/replies', wrap(async (_req, res) => {
+  res.json(await q(app$, `SELECT ${REPLY_COLS} FROM auto_replies ORDER BY priority, id`));
+}));
+
+app.post('/api/replies', wrap(async (req, res) => {
+  const { errors, value: v } = validReply(req.body ?? {});
+  if (Object.keys(errors).length) return res.status(422).json({ errors });
+  const [row] = await q(app$, `INSERT INTO auto_replies (keyword, match_type, reply, priority)
+    VALUES ($1, $2, $3, $4) RETURNING ${REPLY_COLS}`, [v.keyword, v.match_type, v.reply, v.priority]);
+  res.status(201).json(row);
+}));
+
+app.put('/api/replies/:id', wrap(async (req, res) => {
+  const { errors, value: v } = validReply(req.body ?? {});
+  if (Object.keys(errors).length) return res.status(422).json({ errors });
+  const [row] = await q(app$, `UPDATE auto_replies SET keyword = $2, match_type = $3, reply = $4, priority = $5
+    WHERE id = $1 RETURNING ${REPLY_COLS}`, [Number(req.params.id) || 0, v.keyword, v.match_type, v.reply, v.priority]);
+  if (!row) return res.status(404).json({ error: 'Essa regra não existe mais.' });
+  res.json(row);
+}));
+
+app.post('/api/replies/:id/toggle', wrap(async (req, res) => {
+  const [row] = await q(app$, `UPDATE auto_replies SET active = NOT active WHERE id = $1 RETURNING ${REPLY_COLS}`, [Number(req.params.id) || 0]);
+  if (!row) return res.status(404).json({ error: 'Essa regra não existe mais.' });
+  res.json(row);
+}));
+
+app.delete('/api/replies/:id', wrap(async (req, res) => {
+  const rows = await q(app$, 'DELETE FROM auto_replies WHERE id = $1 RETURNING id', [Number(req.params.id) || 0]);
+  if (!rows.length) return res.status(404).json({ error: 'Essa regra não existe mais.' });
+  res.json({ ok: true });
 }));
 
 app.use((err, _req, res, next) => {

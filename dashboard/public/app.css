@@ -47,6 +47,7 @@ body { min-width: 1200px; background: var(--bg); }
 .status--pending::before, .status--sending::before { background: var(--accent); }
 .status--sent::before { background: #3ddc84; }
 .status--failed::before { background: #ff8a7a; }
+.status--on::before { background: #3ddc84; }
 
 /* ---- novo agendamento */
 .field--suggest { position: relative; }
@@ -57,6 +58,24 @@ body { min-width: 1200px; background: var(--bg); }
 .suggest small { color: var(--muted); font-size: var(--t-small); white-space: nowrap; }
 .suggest__kind { font: 500 var(--t-label)/1 var(--font-text); color: var(--muted); margin-right: var(--s-2); }
 .field input[type="file"] { padding-block: var(--s-3); height: auto; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-2); padding: 0; list-style: none; max-height: 160px; overflow-y: auto; }
+.chip { display: inline-flex; align-items: center; gap: var(--s-2); max-width: 100%; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
+  border: 1px solid var(--line-strong); border-radius: 999px; background: color-mix(in oklab, var(--ink) 5%, var(--surface)); font-size: var(--t-small); }
+.chip__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip__kind { font: 500 var(--t-label)/1 var(--font-text); color: var(--muted); }
+.chip__x { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
+.chip__x:hover { background: color-mix(in oklab, var(--ink) 10%, transparent); color: var(--ink); }
+.chip__x:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+
+.every { display: grid; grid-template-columns: 120px minmax(0, 200px); gap: var(--s-3); }
+.queue__repeat { display: block; color: var(--accent); font-size: var(--t-small); }
+
+/* ---- respostas automáticas */
+#respostas .queue__scroll { max-height: 620px; }
+.reply__kw { font-weight: 500; overflow-wrap: anywhere; }
+.reply__off td:not(.queue__actions) { opacity: .55; }
+.queue__actions .btn + .btn { margin-left: var(--s-2); }
+.form code { font-size: .95em; }
 
 /* prévia no estilo do WhatsApp (o próprio produto, desenhado em HTML) */
 .chat { border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); background: #0b141a; min-height: 520px; display: flex; flex-direction: column; }
@@ -115,3 +134,13 @@ body { min-width: 1200px; background: var(--bg); }
 .app-footer a { color: var(--ink); text-underline-offset: 3px; }
 
 .form__note { grid-column: 1 / -1; margin: 0; font-size: var(--t-body); color: var(--ink); }
+
+/* seções que passam de uma tela (formulário com repetição; cadastro de respostas): crescem em vez de sobrepor a próxima */
+main > section#novo, main > section#respostas { height: auto; min-height: 100vh; min-height: 100svh; }
+.form--reply { grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr); margin-bottom: var(--s-6); }
+.form--reply > .field--full { grid-column: 1 / -1; }
+.form--reply textarea { min-height: 96px; }
+#respostas .queue__table td:nth-child(2) { white-space: nowrap; }
+#respostas .reply__kw { min-width: 120px; }
+.form--reply > .field { align-self: start; align-content: start; }
+#form-novo > .field { align-content: start; }

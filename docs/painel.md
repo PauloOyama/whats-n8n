@@ -11,7 +11,8 @@ Ela se atualiza sozinha a cada 20 segundos e quando você volta para a aba.
 |---|---|
 | **Topo** | Estado da conexão com o WhatsApp, quantas mensagens estão na fila, o próximo envio e as falhas. O diagrama mostra como as peças se ligam (n8n no centro). |
 | **Fila** (`#fila`) | Mensagens por situação: pendentes, enviadas, falhas e canceladas. Tem busca por texto, número ou nome do grupo, miniatura de fotos e link para abrir o arquivo. **Cancelar envio** só aparece nas pendentes e **Enviar de novo** nas que falharam ou foram canceladas. |
-| **Agendar** (`#novo`) | Formulário com sugestões de **contatos** (nomes vindos do WhatsApp) e **grupos** enquanto você digita. Tem dia, hora, mensagem e arquivo (foto, vídeo ou documento de até 50 MB), e uma prévia de como a mensagem vai aparecer no WhatsApp. |
+| **Agendar** (`#novo`) | Formulário com sugestões de **contatos** (nomes vindos do WhatsApp) e **grupos** enquanto você digita. No **Para** dá para juntar vários destinos (cada um vira uma etiqueta; Enter adiciona um telefone ou nome digitado, Backspace remove o último) e cada um recebe a mensagem individualmente. **Dia** e **Hora** começam no horário de agora e acompanham o relógio até você mexer neles. Se você escolher uma hora que já passou hoje sem mexer no dia, o dia vai sozinho para amanhã (com um aviso); um horário no passado é recusado, para nada sair na hora sem querer. **Repetir** oferece todo dia, toda semana, todo mês ou "a cada N dias/semanas/meses", com um **Até o dia** opcional. Também tem mensagem e arquivo (foto, vídeo ou documento de até 50 MB), e uma prévia de como a mensagem vai aparecer no WhatsApp. |
+| **Respostas** (`#respostas`) | Cadastro das respostas automáticas (tabela `auto_replies`): palavra, como comparar (é exatamente / contém / começa com), resposta (com `{nome}`) e prioridade. Na lista dá para **Editar**, **Ligar/Desligar** e **Apagar**. As mudanças valem na próxima mensagem que chegar. |
 | **Fluxos** (`#fluxos`) | Um cartão por workflow com um diagrama animado (passe o mouse para tocar) e os passos em português. Mostra se o workflow está ativo, o número de execuções nas últimas 24 h, os erros (o link abre as execuções com erro no n8n) e o botão **Abrir no n8n**. |
 | **Envios** (`#envios`) | Números do dia, gráfico de mensagens enviadas nos últimos 14 dias e as últimas mensagens que entraram ou saíram. |
 
@@ -29,6 +30,7 @@ navegador ──▶ dashboard (Node 22 + Express, porta 3000)
 O painel **não grava agendamentos direto no banco**. Ele valida os campos (para mostrar o erro embaixo de cada
 um) e repassa para o workflow **01 - Agendar mensagem**. Assim formulário, API e painel seguem a mesma regra.
 Cancelar e reenviar são `UPDATE`s simples na tabela `scheduled_messages`, e só nas transições permitidas.
+As respostas automáticas são gravadas direto na tabela `auto_replies` (o workflow 03 lê a tabela a cada mensagem).
 
 A leitura do banco do n8n (`workflow_entity`, `execution_entity`) depende do schema da versão fixada
 (`n8nio/n8n:2.49.7`). Se atualizar o n8n e os cartões de fluxo pararem de mostrar dados, é aí que se ajusta
@@ -59,10 +61,14 @@ ao recarregar a página. Mudanças em `server.js` ou `flows.js` pedem `docker co
 | `GET /api/flows` | Os 4 workflows com estado, métricas de 24 h, erros e links para o n8n. |
 | `GET /api/schedules?status=pending\|sent\|failed\|canceled&q=&page=` | Fila paginada (50 por página; a lista rola dentro do cartão). |
 | `GET /api/schedules/:id/media` | O arquivo do agendamento (ou redireciona para a `media_url`). |
-| `POST /api/schedules` | `multipart/form-data`: `to`, `text`, `date` (AAAA-MM-DD), `time` (HH:MM), `file`. Retorna 422 com `{errors: {campo: motivo}}` quando algo falta. |
+| `POST /api/schedules` | `multipart/form-data`: `to` (repita o campo para vários destinos, até 50), `text`, `date` (AAAA-MM-DD), `time` (HH:MM), `file`, `repeat` (`none`, `daily`, `weekly`, `monthly`, `custom`), `repeat_every` + `repeat_unit` (`day`, `week`, `month`, com `custom`), `repeat_until` (AAAA-MM-DD). Retorna 422 com `{errors: {campo: motivo}}` quando algo falta. |
 | `POST /api/schedules/:id/cancel` | Pendente → cancelada. |
 | `POST /api/schedules/:id/retry` | Falha ou cancelada → pendente (zera as tentativas). |
 | `GET /api/destinations?q=` | Sugestões de contatos e grupos para o campo **Para**. |
+| `GET /api/replies` | Respostas automáticas, por prioridade. |
+| `POST /api/replies` / `PUT /api/replies/:id` | JSON `{keyword, match_type, reply, priority}`: cria / edita. 422 com `{errors}` quando algo falta. |
+| `POST /api/replies/:id/toggle` | Liga ou desliga a regra. |
+| `DELETE /api/replies/:id` | Apaga a regra. |
 
 ## Segurança
 

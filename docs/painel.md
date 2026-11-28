@@ -15,6 +15,7 @@ Ela se atualiza sozinha a cada 20 segundos e quando você volta para a aba.
 | **Respostas** (`#respostas`) | Cadastro das respostas automáticas (tabela `auto_replies`): palavra, como comparar (é exatamente / contém / começa com), resposta (com `{nome}`) e prioridade. Na lista dá para **Editar**, **Ligar/Desligar** e **Apagar**. As mudanças valem na próxima mensagem que chegar. |
 | **Fluxos** (`#fluxos`) | Um cartão por workflow com um diagrama animado (passe o mouse para tocar) e os passos em português. Mostra se o workflow está ativo, o número de execuções nas últimas 24 h, os erros (o link abre as execuções com erro no n8n) e o botão **Abrir no n8n**. |
 | **Envios** (`#envios`) | Números do dia, gráfico de mensagens enviadas nos últimos 14 dias e as últimas mensagens que entraram ou saíram. |
+| **Changelog** (`#changelog`) | O que mudou no projeto, lido do `CHANGELOG.md` da raiz (montado no container, então aparece sem rebuild). |
 
 ## Como funciona
 
@@ -23,7 +24,7 @@ navegador ──▶ dashboard (Node 22 + Express, porta 3000)
                 ├─ lê   banco app        (fila, histórico, grupos)
                 ├─ lê   banco n8n        (workflows ativos, execuções com erro)   — só leitura
                 ├─ lê   banco evolution  (nomes dos contatos)                     — só leitura
-                ├─ GET  Evolution API    (estado da conexão; a chave fica no servidor)
+                ├─ GET  Evolution API    (estado da conexão e fotos de perfil; a chave fica no servidor)
                 └─ POST n8n /webhook/agendar-api  (novos agendamentos)
 ```
 
@@ -57,6 +58,8 @@ ao recarregar a página. Mudanças em `server.js` ou `flows.js` pedem `docker co
 | Rota | Descrição |
 |---|---|
 | `GET /api/health` | Verificação de saúde (usada pelo Docker). |
+| `GET /api/avatar/:id` | Foto de perfil de um telefone (`5517...`) ou grupo (`...@g.us`), buscada na Evolution (`/chat/fetchProfilePictureUrl`) e guardada em memória por 6 h. Responde 404 quando não há foto (ou a pessoa esconde a foto na privacidade); aí o painel mostra a inicial. Aparece no preview, nas etiquetas do **Para** e na coluna **Para** da fila. |
+| `GET /api/changelog` | Entradas do `CHANGELOG.md` como JSON (`date`, `title`, `items`). |
 | `GET /api/overview` | Conexão, contagens do dia, gráfico de 14 dias, próximos envios, últimas mensagens. |
 | `GET /api/flows` | Os 4 workflows com estado, métricas de 24 h, erros e links para o n8n. |
 | `GET /api/schedules?status=pending\|sent\|failed\|canceled&q=&page=` | Fila paginada (50 por página; a lista rola dentro do cartão). |
@@ -98,3 +101,15 @@ A interface foi feita com o skill `design-taste-frontend`:
 
 Por ser um painel interno só para desktop, a verificação final do skill foi encerrada sem as regras de site
 público (versão para celular, uma seção por tela, chamada no rodapé).
+
+## Testes
+
+```
+cd dashboard
+npm install
+npm test        # node:test + cobertura; falha se linhas, ramos ou funções ficarem abaixo de 90%
+```
+
+O banco e as chamadas para a Evolution e o n8n são simulados, então os testes rodam sem Docker.
+Todo commit precisa de uma entrada no `CHANGELOG.md` e dos testes passando. O hook `.githooks/pre-commit`
+confere isso; ative uma vez por clone com `git config core.hooksPath .githooks`.

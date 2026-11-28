@@ -3,7 +3,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json* ./
 RUN npm install --omit=dev --no-audit --no-fund
-COPY server.js flows.js ./
+COPY server.js flows.js changelog.js ./
 COPY public ./public
 USER node
 EXPOSE 3000

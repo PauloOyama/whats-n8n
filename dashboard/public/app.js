@@ -44,6 +44,28 @@ function repeatLabel(every, unit) {
 }
 const MEDIA_LABEL = { image: 'Foto', video: 'Vídeo', document: 'Documento' };
 
+// Foto de perfil (via /api/avatar, que busca na Evolution); sem foto, fica a inicial.
+const noAvatar = new Set();
+const initial = (name) => (String(name ?? '').match(/[\p{L}\d]/u)?.[0] ?? '?').toUpperCase();
+function avatarId(v) {
+  const s = String(v ?? '').trim();
+  if (/^[\d-]+@g\.us$/i.test(s)) return s.toLowerCase();
+  if (!/^[\d\s()+\-.]+$/.test(s)) return null;
+  let d = s.replace(/\D/g, '');
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  return /^\d{12,15}$/.test(d) ? d : null;
+}
+function avatarImg(id) {
+  return id && !noAvatar.has(id) ? `<img class="avatar__img" src="/api/avatar/${encodeURIComponent(id)}" alt="" loading="lazy" data-avatar="${esc(id)}">` : '';
+}
+function avatar(id, name, cls = '') {
+  return `<span class="avatar ${cls}" aria-hidden="true"><span>${esc(initial(name))}</span>${avatarImg(id)}</span>`;
+}
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img instanceof HTMLImageElement && img.dataset.avatar) { noAvatar.add(img.dataset.avatar); img.remove(); }
+}, true);
+
 // ---------------------------------------------------------------- visão geral
 const STATE = {
   open: ['Conectado', 'WhatsApp conectado e enviando'],
@@ -130,7 +152,7 @@ function queueRow(r) {
   if (r.status === 'failed' || r.status === 'canceled') action = `<button class="btn btn--secondary btn--sm" type="button" data-act="retry" data-id="${r.id}">Enviar de novo</button>`;
   return `<tr>
     <td class="queue__when">${esc(when(r.send_at))}${sentInfo}${repeatInfo}</td>
-    <td class="queue__to"><strong>${esc(w.name)}</strong><small>${esc(w.meta)}</small></td>
+    <td class="queue__to">${avatar(avatarId(r.phone), w.name, 'avatar--md')}<span><strong>${esc(w.name)}</strong><small>${esc(w.meta)}</small></span></td>
     <td class="queue__msg"><p>${esc(r.text || (r.media_filename ? r.media_filename : ''))}</p>${r.error ? `<small>${esc(r.error.slice(0, 140))}</small>` : ''}</td>
     <td>${thumb}</td>
     <td><span class="status status--${r.status}">${label}${tries}</span></td>
@@ -192,7 +214,7 @@ let active = -1;
 const KIND_LABEL = { contact: 'Contato', group: 'Grupo', raw: 'A conferir' };
 function renderChips() {
   const ul = bind('to-chips');
-  ul.innerHTML = recipients.map((r, i) => `<li class="chip"><span class="chip__kind">${KIND_LABEL[r.kind]}</span>
+  ul.innerHTML = recipients.map((r, i) => `<li class="chip">${avatar(r.kind === 'group' || r.kind === 'contact' ? r.value : avatarId(r.value), r.name, 'avatar--sm')}<span class="chip__kind">${KIND_LABEL[r.kind]}</span>
       <span class="chip__name" title="${esc(r.name)}">${esc(r.name)}</span>
       <button class="chip__x" type="button" data-rm="${i}" aria-label="Remover ${esc(r.name)}">×</button></li>`).join('');
   ul.hidden = !recipients.length;
@@ -266,7 +288,12 @@ function preview() {
   bind('pv-meta').textContent = extra > 0 ? `${recipients.length} destinos · cada um recebe individualmente`
     : first ? (first.kind === 'group' ? first.meta : first.kind === 'contact' ? phone(first.meta) : first.meta)
     : (/^[\d\s()+-]{10,}$/.test(name) ? 'telefone' : 'contato ou grupo');
-  bind('pv-initial').textContent = (name.match(/[\p{L}\d]/u)?.[0] ?? '?').toUpperCase();
+  const pv = bind('pv-initial');
+  const id = first ? (first.kind === 'raw' ? avatarId(first.value) : first.value) : null;
+  if (pv.dataset.for !== `${id}|${initial(name)}`) {
+    pv.dataset.for = `${id}|${initial(name)}`;
+    pv.innerHTML = `<span>${esc(initial(name))}</span>${avatarImg(id)}`;
+  }
   const text = $('#f-text').value;
   bind('pv-text').textContent = text || ($('#f-file').files[0] ? '' : 'A mensagem aparece aqui enquanto você escreve.');
   bind('pv-time').textContent = $('#f-time').value || '--:--';
@@ -508,11 +535,27 @@ function setupReplies() {
   });
 }
 
+// ---------------------------------------------------------------- changelog
+// `código` vira <code>; o resto é texto escapado
+const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+const longDate = (d) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${d}T00:00:00Z`));
+let changelogLoaded = false;
+async function loadChangelog() {
+  if (changelogLoaded) return;
+  const entries = await api('/api/changelog');
+  changelogLoaded = true;
+  bind('changelog').innerHTML = entries.length ? entries.map((e) => `<li class="card m-nolift changelog__entry">
+      <p class="changelog__date"><time datetime="${esc(e.date)}">${esc(longDate(e.date))}</time></p>
+      <h3>${inline(e.title)}</h3>
+      <ul>${e.items.map((i) => `<li>${inline(i)}</li>`).join('')}</ul></li>`).join('')
+    : '<li class="t-small muted">Nenhuma entrada no changelog ainda.</li>';
+}
+
 // ---------------------------------------------------------------- início
 function report(err) { console.error(err); bind('updated').textContent = 'Não consegui falar com o painel. Confira: docker compose ps'; }
 async function refresh() {
   if (document.hidden) return;
-  await Promise.all([loadOverview(), loadFlows(), loadQueue(), loadReplies()]).catch(report);
+  await Promise.all([loadOverview(), loadFlows(), loadQueue(), loadReplies(), loadChangelog()]).catch(report);
 }
 
 setupQueue();

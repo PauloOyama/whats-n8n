@@ -31,6 +31,8 @@ body { min-width: 1200px; background: var(--bg); }
 .queue__when { white-space: nowrap; }
 .queue__when small, .queue__to small { display: block; color: var(--muted); font-size: var(--t-small); }
 .queue__to { max-width: 260px; }
+.queue__to { display: flex; align-items: center; gap: var(--s-3); }
+.queue__to > span:last-child { min-width: 0; }
 .queue__to strong { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue__msg { max-width: 360px; }
 .queue__msg p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -80,7 +82,12 @@ body { min-width: 1200px; background: var(--bg); }
 /* prévia no estilo do WhatsApp (o próprio produto, desenhado em HTML) */
 .chat { border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); background: #0b141a; min-height: 520px; display: flex; flex-direction: column; }
 .chat__head { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); background: #202c33; color: #e9edef; }
-.chat__avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #6a7175; color: #fff; font-weight: 500; }
+.chat__avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #6a7175; color: #fff; font-weight: 500; position: relative; overflow: hidden; flex: none; }
+/* foto de perfil: a inicial fica por baixo e a imagem cobre quando carrega */
+.avatar { position: relative; flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: #6a7175; color: #fff; font-weight: 500; line-height: 1; }
+.avatar--sm { width: 20px; height: 20px; font-size: 11px; }
+.avatar--md { width: 32px; height: 32px; font-size: 14px; }
+.avatar__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .chat__name { margin: 0; font-weight: 500; }
 .chat__meta { margin: 0; font-size: var(--t-small); color: #8696a0; }
 .chat__body { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; padding: var(--s-6);
@@ -144,3 +151,10 @@ main > section#novo, main > section#respostas { height: auto; min-height: 100vh;
 #respostas .reply__kw { min-width: 120px; }
 .form--reply > .field { align-self: start; align-content: start; }
 #form-novo > .field { align-content: start; }
+
+/* ---- changelog */
+.changelog { display: grid; gap: var(--s-4); margin: 0; padding: 0; list-style: none; max-width: 860px; }
+.changelog__entry h3 { margin: 0 0 var(--s-3); }
+.changelog__date { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--t-small); }
+.changelog__entry ul { margin: 0; padding-left: var(--s-5); display: grid; gap: var(--s-2); }
+.changelog code { font-size: .92em; }

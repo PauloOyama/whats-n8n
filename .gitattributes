@@ -5,3 +5,4 @@
 Dockerfile text eol=lf
 *.ps1 text eol=crlf
 *.png binary
+.githooks/* text eol=lf

@@ -5,7 +5,10 @@
 import express from 'express';
 import multer from 'multer';
 import pg from 'pg';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FLOWS } from './flows.js';
+import { parseChangelog } from './changelog.js';
 
 const env = (k, d) => process.env[k] ?? d;
 const PORT = Number(env('PORT', 3000));
@@ -15,6 +18,7 @@ const EVOLUTION_API_KEY = env('EVOLUTION_API_KEY', '');
 const EVOLUTION_INSTANCE = env('EVOLUTION_INSTANCE', 'pessoal');
 const N8N_INTERNAL_URL = env('N8N_INTERNAL_URL', 'http://n8n:5678');
 const N8N_PUBLIC_URL = env('N8N_PUBLIC_URL', 'http://localhost:5678').replace(/\/$/, '');
+const CHANGELOG_PATH = env('CHANGELOG_PATH', fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)));
 const MAX_MB = 50;
 
 const pool = (database) => new pg.Pool({
@@ -343,6 +347,72 @@ app.use((err, _req, res, next) => {
   next(err);
 });
 
+// ---------------------------------------------------------------- foto de perfil
+// Contato (telefone) ou grupo (...@g.us) -> imagem. A URL do WhatsApp expira em alguns dias,
+// então o painel busca pela Evolution, baixa e guarda os bytes em memória por algumas horas.
+const AVATAR_TTL = 6 * 3600e3, AVATAR_MISS_TTL = 3600e3, AVATAR_MAX = 1024 * 1024;
+const avatarCache = new Map();   // jid -> { at, buf?, type? }
+const avatarPending = new Map(); // jid -> Promise
+let avatarSlots = 4;
+const avatarQueue = [];
+async function limited(fn) {
+  if (avatarSlots <= 0) await new Promise((r) => avatarQueue.push(r));
+  avatarSlots--;
+  try { return await fn(); } finally { avatarSlots++; avatarQueue.shift()?.(); }
+}
+
+async function avatarUrl(jid) {
+  try {
+    const r = await fetch(`${EVOLUTION_URL}/chat/fetchProfilePictureUrl/${EVOLUTION_INSTANCE}`, {
+      method: 'POST', headers: { apikey: EVOLUTION_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ number: jid }), signal: AbortSignal.timeout(5000),
+    });
+    if (r.ok) return (await r.json())?.profilePictureUrl || null;
+  } catch { /* cai para o banco */ }
+  try {
+    const [row] = await q(evo$, 'SELECT "profilePicUrl" AS url FROM "Contact" WHERE "remoteJid" = $1 AND "profilePicUrl" IS NOT NULL LIMIT 1', [jid]);
+    return row?.url || null;
+  } catch { return null; }
+}
+
+async function loadAvatar(jid) {
+  const url = await avatarUrl(jid);
+  if (!url) return { at: Date.now() };
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const type = r.headers.get('content-type') || '';
+    if (!r.ok || !type.startsWith('image/')) return { at: Date.now() };
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length && buf.length <= AVATAR_MAX ? { at: Date.now(), buf, type } : { at: Date.now() };
+  } catch { return { at: Date.now() }; }
+}
+
+app.get('/api/avatar/:id', wrap(async (req, res) => {
+  const id = String(req.params.id).toLowerCase();
+  const jid = /^\d{10,15}$/.test(id) ? `${id}@s.whatsapp.net` : /^[\d-]+@g\.us$/.test(id) ? id : null;
+  if (!jid) return res.status(400).end();
+  let hit = avatarCache.get(jid);
+  if (!hit || Date.now() - hit.at > (hit.buf ? AVATAR_TTL : AVATAR_MISS_TTL)) {
+    if (!avatarPending.has(jid)) {
+      avatarPending.set(jid, limited(() => loadAvatar(jid)).finally(() => avatarPending.delete(jid)));
+    }
+    hit = await avatarPending.get(jid);
+    avatarCache.set(jid, hit);
+    if (avatarCache.size > 2000) avatarCache.delete(avatarCache.keys().next().value);
+  }
+  res.set('Cache-Control', 'private, max-age=3600');
+  if (!hit.buf) return res.status(404).end();
+  res.set('Content-Type', hit.type);
+  res.send(hit.buf);
+}));
+
+// ---------------------------------------------------------------- changelog
+app.get('/api/changelog', wrap(async (_req, res) => {
+  const md = await readFile(CHANGELOG_PATH, 'utf8').catch(() => null);
+  if (md === null) return res.status(404).json({ error: 'CHANGELOG.md não encontrado no painel.' });
+  res.json(parseChangelog(md));
+}));
+
 // ---------------------------------------------------------------- busca de destino
 app.get('/api/destinations', wrap(async (req, res) => {
   const term = String(req.query.q ?? '').trim().slice(0, 60);
@@ -362,7 +432,12 @@ app.get('/api/destinations', wrap(async (req, res) => {
 
 app.use(express.static('public', { extensions: ['html'], maxAge: '1h', setHeaders: (res, p) => {
   // a interface (html, app.js, app.css) sempre revalida; o kit em assets/ pode ficar em cache
-  if (!/[\/]assets[\/]/.test(p)) res.set('Cache-Control', 'no-cache');
+  if (!/[\\/]assets[\\/]/.test(p)) res.set('Cache-Control', 'no-cache');
 } }));
 
-app.listen(PORT, () => console.log(`Painel em http://localhost:${PORT} (porta interna ${PORT})`));
+export { app, avatarCache };
+
+// só abre a porta quando o arquivo é executado direto (node server.js); nos testes o app é importado
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  app.listen(PORT, () => console.log(`Painel em http://localhost:${PORT} (porta interna ${PORT})`));
+}

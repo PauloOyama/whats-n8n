@@ -6,7 +6,8 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=server.js --test-coverage-include=flows.js --test-coverage-include=changelog.js --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 \"test/*.test.js\""
   },
   "engines": {
     "node": ">=22"

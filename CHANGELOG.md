@@ -1,0 +1,42 @@
+# Changelog
+
+Tudo o que muda no projeto, do mais novo para o mais antigo. Cada commit adiciona (ou completa) uma entrada aqui;
+o hook `.githooks/pre-commit` recusa commits sem mudança neste arquivo. O painel mostra esta página na seção **Changelog**.
+
+Formato de cada entrada: `## AAAA-MM-DD — Título`, seguido de uma lista com `- `.
+
+## 2026-11-28 — Fotos de perfil, changelog no painel e testes com cobertura mínima
+- Foto de perfil de contatos e grupos no preview, nas etiquetas do **Para** e na coluna **Para** da fila (rota `GET /api/avatar/:id`, buscada na Evolution e guardada em memória por 6 h; sem foto fica a inicial)
+- Nova seção **Changelog** no painel, lida deste arquivo (rota `GET /api/changelog`)
+- Testes automatizados do painel (`npm test` em `dashboard/`) com cobertura mínima de 90% de linhas, ramos e funções
+- Hook de commit (`.githooks/pre-commit`) que exige entrada no CHANGELOG.md e roda os testes com a cobertura mínima
+
+## 2026-11-26 — Vários destinos, repetição, respostas no painel e hora atual no agendamento
+- Agendamento para vários contatos e/ou grupos (painel e API): cada destino vira uma linha na fila e recebe a mensagem individualmente
+- Mensagens recorrentes (todo dia, semana, mês ou a cada N dias/semanas/meses, com "até o dia" opcional) via trigger no banco (`db/init/03-recorrencia.sql`)
+- Cadastro das respostas automáticas no painel (criar, editar, ligar/desligar, apagar)
+- Dia/Hora começam no horário atual e acompanham o relógio; hora que já passou hoje muda o dia para amanhã e horário no passado é recusado
+
+## 2026-11-26 — Fila do painel com rolagem própria e 50 mensagens por página
+- A lista rola dentro do cartão com o cabeçalho da tabela fixo
+- A paginação só aparece depois de 50 mensagens
+- Corrige o espaçamento da coluna Envio
+
+## 2026-11-26 — Aceita grupos com nome numérico (ex.: "2099") no painel e no workflow 01
+- Só números com 10 a 15 dígitos são telefone; o resto é buscado como nome de grupo
+- O painel também sugere grupos ao digitar números
+
+## 2026-11-26 — Painel web para a fila de mensagens e os fluxos do n8n
+- Novo serviço dashboard (Node 22 + Express) na porta 3000, só localhost
+- Fila com abas por situação, busca, miniaturas, cancelar e enviar de novo
+- Formulário de agendamento com sugestões de contatos e grupos e prévia no estilo do WhatsApp; grava pelo webhook do workflow 01
+- Cartões dos 4 workflows com diagramas, estado, métricas e erros de 24 h
+- Gráfico de envios dos últimos 14 dias e últimas mensagens
+- Visual feito com o skill design-taste-frontend (paleta blue-black-cornflower, Schibsted Grotesk), só para desktop
+- `docs/painel.md` e atualizações no README e na arquitetura
+
+## 2026-11-26 — Automação de WhatsApp com n8n + Evolution API em Docker
+- Stack Docker: Postgres 17, Redis, Evolution API v2.3.8 e n8n 2.49.7
+- Workflows: agendar (texto, foto, vídeo, documento; contatos e grupos), enviar agendadas, responder (regras + IA opcional) e sincronizar grupos
+- Scripts de setup (QR Code/código de pareamento), importação, migração e listagem de grupos
+- Documentação em `docs/`

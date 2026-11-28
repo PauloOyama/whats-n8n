@@ -1,0 +1,16 @@
+#!/bin/sh
+# Regras do projeto para todo commit:
+#   1. o CHANGELOG.md precisa fazer parte do commit (entrada "## AAAA-MM-DD — Título" + itens "- ")
+#   2. os testes do painel passam com cobertura mínima de 90% (linhas, ramos e funções)
+# Ative uma vez por clone: git config core.hooksPath .githooks
+if ! git diff --cached --name-only | grep -qx 'CHANGELOG.md'; then
+  echo "pre-commit: adicione uma entrada no CHANGELOG.md e faça git add CHANGELOG.md." >&2
+  exit 1
+fi
+cd "$(git rev-parse --show-toplevel)/dashboard" || exit 1
+if [ ! -d node_modules ]; then npm install --no-audit --no-fund >/dev/null || exit 1; fi
+if ! npm test --silent >/tmp/whats-n8n-test.log 2>&1; then
+  tail -n 40 /tmp/whats-n8n-test.log >&2
+  echo "pre-commit: testes falharam ou a cobertura ficou abaixo de 90% (cd dashboard && npm test)." >&2
+  exit 1
+fi

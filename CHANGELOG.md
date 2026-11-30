@@ -10,6 +10,7 @@ Formato de cada entrada: `## AAAA-MM-DD — Título`, seguido de uma lista com `
 - Os testes abrem o `index.html` real no **jsdom** (única dependência de desenvolvimento, fora da imagem Docker), com a API simulada e relógio falso (`test/dom.js`)
 - 124 testes; cobertura total de 99,8% das linhas, 97,3% dos ramos e 99,5% das funções (mínimo continua 90%)
 - Novo workflow do **GitHub Actions** (`.github/workflows/test.yml`): `npm test` em todo push e pull request, no Node 22 e 24; em PR também exige mudança no `CHANGELOG.md`. Badge no README
+- No Node 22 o relógio falso do `node:test` ainda é experimental e avisa no console; os testes ignoram esse aviso
 - Corrigido: as abas **QR Code / Código pelo número** da Conexão também disparavam a troca de aba da fila (pedindo `status=undefined`); o seletor da fila agora vale só dentro de `#fila`
 
 ## 2026-11-30 — Conexão do WhatsApp pelo painel

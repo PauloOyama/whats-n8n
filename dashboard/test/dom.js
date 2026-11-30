@@ -57,7 +57,11 @@ export async function loadApp({ now = '2026-11-30T12:00:00Z', routes: extra = {}
   });
   URL.createObjectURL = () => 'blob:teste';
   URL.revokeObjectURL = () => {};
-  console.error = (...a) => errors.push(a.map(String).join(' '));
+  // guarda só os erros do app; no Node 22 o mock.timers ainda é experimental e avisa pelo console.error
+  console.error = (...a) => {
+    const msg = a.map(String).join(' ');
+    if (!/ExperimentalWarning/.test(msg)) errors.push(msg);
+  };
 
   // eventos "do usuário": o jsdom não deixa marcar isTrusted, então os ouvintes recebem um Proxy quando
   // o teste usa user()

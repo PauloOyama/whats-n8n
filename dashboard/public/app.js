@@ -70,7 +70,8 @@ document.addEventListener('error', (e) => {
 const STATE = {
   open: ['Conectado', 'WhatsApp conectado e enviando'],
   connecting: ['Aguardando', 'WhatsApp esperando o QR Code ou o código'],
-  close: ['Desconectado', 'WhatsApp desconectado: rode o setup-evolution'],
+  close: ['Desconectado', 'WhatsApp desconectado: conecte pelo painel'],
+  unknown: ['Sem instância', 'O WhatsApp ainda não foi conectado'],
   offline: ['Sem resposta', 'A Evolution API não respondeu'],
 };
 let lastFigures = {};
@@ -88,6 +89,8 @@ async function loadOverview() {
   float.dataset.state = o.state;
   bind('state-label').textContent = label;
   bind('state-title').textContent = title;
+  bind('state-link').hidden = !['connecting', 'close', 'unknown'].includes(o.state);
+  waSetState(o.state);
 
   for (const k of ['sent_today', 'replies_today', 'received_today', 'groups']) {
     if (lastFigures[k] === c[k]) continue;
@@ -151,12 +154,12 @@ function queueRow(r) {
   if (r.status === 'pending') action = `<button class="btn btn--secondary btn--sm" type="button" data-act="cancel" data-id="${r.id}">${r.repeat_every ? 'Cancelar e parar repetição' : 'Cancelar envio'}</button>`;
   if (r.status === 'failed' || r.status === 'canceled') action = `<button class="btn btn--secondary btn--sm" type="button" data-act="retry" data-id="${r.id}">Enviar de novo</button>`;
   return `<tr>
-    <td class="queue__when">${esc(when(r.send_at))}${sentInfo}${repeatInfo}</td>
+    <td class="queue__when" data-label="Envio">${esc(when(r.send_at))}${sentInfo}${repeatInfo}</td>
     <td class="queue__to">${avatar(avatarId(r.phone), w.name, 'avatar--md')}<span><strong>${esc(w.name)}</strong><small>${esc(w.meta)}</small></span></td>
     <td class="queue__msg"><p>${esc(r.text || (r.media_filename ? r.media_filename : ''))}</p>${r.error ? `<small>${esc(r.error.slice(0, 140))}</small>` : ''}</td>
-    <td>${thumb}</td>
-    <td><span class="status status--${r.status}">${label}${tries}</span></td>
-    <td class="queue__actions">${action}</td>
+    <td class="queue__file${r.has_media ? '' : ' is-empty'}" data-label="Arquivo">${thumb}</td>
+    <td class="queue__state"><span class="status status--${r.status}">${label}${tries}</span></td>
+    <td class="queue__actions${action ? '' : ' is-empty'}">${action}</td>
   </tr>`;
 }
 
@@ -189,7 +192,9 @@ function setupQueue() {
   });
   $$('[data-page]').forEach((b) => b.addEventListener('click', () => {
     queue.page = Math.max(0, queue.page + Number(b.dataset.page));
-    loadQueue().catch(report);
+    // no celular a lista não rola por dentro (cresce com a página): volta ao topo da fila
+    const box = $('.queue__scroll');
+    loadQueue().then(() => { if (box.scrollHeight <= box.clientHeight) $('#fila').scrollIntoView({ block: 'start' }); }).catch(report);
   }));
   bind('queue').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
@@ -425,10 +430,10 @@ function replyRow(r) {
     : `<button class="btn btn--secondary btn--sm" type="button" data-ract="ask-delete" data-id="${r.id}">Apagar</button>`;
   return `<tr class="${r.active ? '' : 'reply__off'}">
     <td class="reply__kw">${esc(r.keyword)}</td>
-    <td>${esc(MATCH_LABEL[r.match_type] ?? r.match_type)}</td>
+    <td class="reply__match" data-label="Quando">${esc(MATCH_LABEL[r.match_type] ?? r.match_type)}</td>
     <td class="queue__msg"><p>${esc(r.reply)}</p></td>
-    <td>${r.priority}</td>
-    <td><span class="status ${r.active ? 'status--on' : ''}">${r.active ? 'Ativa' : 'Desligada'}</span></td>
+    <td class="reply__prio" data-label="Prioridade">${r.priority}</td>
+    <td class="reply__state"><span class="status ${r.active ? 'status--on' : ''}">${r.active ? 'Ativa' : 'Desligada'}</span></td>
     <td class="queue__actions">
       <button class="btn btn--secondary btn--sm" type="button" data-ract="edit" data-id="${r.id}">Editar</button>
       <button class="btn btn--secondary btn--sm" type="button" data-ract="toggle" data-id="${r.id}">${r.active ? 'Desligar' : 'Ligar'}</button>
@@ -439,7 +444,7 @@ function replyRow(r) {
 
 function renderReplies() {
   bind('replies').innerHTML = replies.length ? replies.map(replyRow).join('')
-    : '<tr class="queue__empty"><td colspan="6">Nenhuma resposta cadastrada. Crie a primeira ao lado.</td></tr>';
+    : '<tr class="queue__empty"><td colspan="6">Nenhuma resposta cadastrada. Crie a primeira no formulário acima.</td></tr>';
   const on = replies.filter((r) => r.active).length;
   bind('replies-info').textContent = replies.length ? `${replies.length} regras, ${on} ativas. Valem na próxima mensagem que chegar.` : '';
 }
@@ -535,6 +540,186 @@ function setupReplies() {
   });
 }
 
+// ---------------------------------------------------------------- conexão do WhatsApp (passo 5)
+// Gera o QR Code (renovado a cada 40 s, até WA_RENEWS vezes) ou o código de pareamento e consulta o estado
+// a cada 3 s enquanto há algo na tela; quando o celular conecta, para tudo e atualiza o painel.
+const WA_QR_TTL = 40, WA_RENEWS = 5, WA_POLL_MS = 3000, WA_CODE_MS = 3 * 60e3;
+const WA_STATE = {
+  checking: ['Verificando', 'Conferindo a conexão com o WhatsApp'],
+  open: ['Conectado', 'O WhatsApp está conectado e enviando. Para trocar de número, desconecte primeiro.'],
+  connecting: ['Aguardando o celular', 'Gere o QR Code ou o código e conecte pelo celular.'],
+  close: ['Desconectado', 'Gere o QR Code ou o código e conecte pelo celular.'],
+  unknown: ['Ainda não conectado', 'A instância é criada sozinha quando você gerar o QR Code ou o código.'],
+  offline: ['Evolution API fora do ar', 'A Evolution API não respondeu. Confira: docker compose ps'],
+};
+const QR_EMPTY = '<p class="t-small muted">O QR Code aparece aqui e se renova sozinho.</p>';
+const wa = { state: 'checking', mode: 'qr', active: false, poll: 0, tick: 0, expires: 0, renews: 0, until: 0, askLogout: false, busy: false };
+const waSay = (msg) => { const el = bind('wa-live'); el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 50); };
+function waError(msg) { const el = bind('wa-error'); el.textContent = msg || ''; el.hidden = !msg; }
+
+function waStop() {
+  clearInterval(wa.poll); clearInterval(wa.tick);
+  wa.poll = wa.tick = 0; wa.active = false;
+  bind('wa-timer').textContent = '';
+}
+function waQrBox(html, hasQr = false) {
+  const el = bind('wa-qr');
+  el.innerHTML = html;
+  el.classList.toggle('has-qr', hasQr);
+  return el;
+}
+function waClear() {
+  waQrBox(QR_EMPTY);
+  bind('wa-code-box').hidden = true;
+  $('[data-wa="qr"]').textContent = 'Gerar QR Code';
+}
+
+function waRender() {
+  const [label, text] = WA_STATE[wa.state] ?? [wa.state, `Estado da conexão: ${wa.state}`];
+  $('[data-connect]').dataset.state = wa.state;
+  bind('wa-label').textContent = label;
+  bind('wa-text').textContent = text;
+  const open = wa.state === 'open';
+  $('[data-wa-closed]').hidden = open || wa.state === 'checking';
+  const out = $('[data-wa="logout"]');
+  out.hidden = !open;
+  out.textContent = wa.askLogout ? 'Confirmar: desconectar' : 'Desconectar';
+  out.classList.toggle('is-confirm', wa.askLogout);
+  for (const b of $$('[data-wa-mode]')) b.setAttribute('aria-pressed', String(b.dataset.waMode === wa.mode));
+  for (const p of $$('[data-wa-panel]')) p.hidden = p.dataset.waPanel !== wa.mode;
+  for (const li of $$('[data-wa-step]')) li.hidden = li.dataset.waStep !== wa.mode;
+}
+
+function waSetState(state) {
+  const was = wa.state;
+  if (state === was) return;
+  wa.state = state;
+  if (state === 'open') {
+    if (wa.active) { waStop(); waClear(); waSay('WhatsApp conectado.'); }
+    if (was !== 'checking') loadOverview().catch(report);
+  } else wa.askLogout = false;
+  waRender();
+}
+
+async function waCheck() {
+  if (wa.mode === 'code' && Date.now() > wa.until) {
+    waStop(); bind('wa-code-box').hidden = true; waError('O código expirou. Gere outro.'); return;
+  }
+  const s = await api('/api/whatsapp/state').catch(() => null);
+  if (s) waSetState(s.state);
+}
+function waPoll() { if (!wa.poll) wa.poll = setInterval(waCheck, WA_POLL_MS); wa.active = true; }
+
+function waTick() {
+  const left = Math.max(0, Math.ceil((wa.expires - Date.now()) / 1000));
+  bind('wa-timer').textContent = left ? `Vale por mais ${left} s` : '';
+  if (left) return;
+  clearInterval(wa.tick); wa.tick = 0;
+  if (wa.renews < WA_RENEWS) { wa.renews += 1; waQr(true); return; }
+  waStop();
+  waQrBox('<p class="t-small muted">O QR Code expirou.</p>');
+  $('[data-wa="qr"]').textContent = 'Gerar de novo';
+  waSay('O QR Code expirou. Use Gerar de novo.');
+}
+
+async function waConnect(body) {
+  if (wa.busy) return null;
+  wa.busy = true; waError('');
+  try {
+    const r = await api('/api/whatsapp/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.state === 'open') { waStop(); waClear(); waSetState('open'); waSay('O WhatsApp já está conectado.'); return null; }
+    waSetState('connecting');
+    return r;
+  } catch (err) { waStop(); waClear(); waError(err.message); return null; }
+  finally { wa.busy = false; }
+}
+
+async function waQr(renew = false) {
+  const btn = $('[data-wa="qr"]');
+  btn.disabled = true;
+  if (!renew) { wa.renews = 0; waQrBox('<p class="t-small muted">Gerando o QR Code…</p>'); }
+  const r = await waConnect({});
+  btn.disabled = false;
+  if (!r || wa.mode !== 'qr') return;
+  const qr = waQrBox(`<img src="${esc(r.qr)}" width="264" height="264" alt="QR Code para conectar o WhatsApp (instância ${esc(r.instance)}). Escaneie com o celular em Dispositivos conectados.">`, true);
+  btn.textContent = 'Gerar outro';
+  wa.expires = Date.now() + WA_QR_TTL * 1000;
+  clearInterval(wa.tick); wa.tick = setInterval(waTick, 1000); waTick();
+  waPoll();
+  if (renew) waSay('QR Code renovado.');
+  else { qr.focus(); waSay(`QR Code pronto. Vale por ${WA_QR_TTL} segundos e se renova sozinho.`); }
+}
+
+// copiar funciona em qualquer navegador: Clipboard API (só em HTTPS ou localhost) ou, sem ela, um campo
+// temporário com execCommand('copy')
+async function waCopy(text) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch { /* tenta o outro jeito */ }
+  const t = document.createElement('textarea');
+  t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.appendChild(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  t.remove();
+  return ok;
+}
+const waFormatCode = (c) => (/^[A-Z0-9]{8}$/i.test(c) ? `${c.slice(0, 4)}-${c.slice(4)}` : c);
+async function waCode(phone) {
+  const btn = $('#form-wa-code [type="submit"]');
+  btn.disabled = true;
+  const r = await waConnect({ phone });
+  btn.disabled = false;
+  if (!r || wa.mode !== 'code') return;
+  const code = bind('wa-code');
+  code.textContent = waFormatCode(r.pairingCode);
+  code.dataset.raw = r.pairingCode;
+  bind('wa-code-box').hidden = false;
+  wa.until = Date.now() + WA_CODE_MS;
+  waPoll();
+  code.focus();
+  waSay(`Código pronto: ${r.pairingCode.split('').join(' ')}`);
+}
+
+function setupConnect() {
+  waRender();
+  $('[data-wa="qr"]').addEventListener('click', () => waQr());
+  for (const b of $$('[data-wa-mode]')) {
+    b.addEventListener('click', () => {
+      if (wa.mode === b.dataset.waMode) return;
+      waStop(); waClear(); waError('');
+      wa.mode = b.dataset.waMode;
+      waRender();
+    });
+  }
+  $('#form-wa-code').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = $('#wa-phone').value.trim();
+    if (v.replace(/\D/g, '').length < 10) { waError('Digite o número com DDD, ex.: 11 99999-9999.'); $('#wa-phone').focus(); return; }
+    waCode(v);
+  });
+  $('[data-wa="copy"]').addEventListener('click', async () => {
+    const raw = bind('wa-code').dataset.raw ?? '';
+    if (await waCopy(raw)) waSay('Código copiado.');
+    else waSay(`Não deu para copiar. O código é ${raw.split('').join(' ')}`);
+  });
+  const out = $('[data-wa="logout"]');
+  out.addEventListener('click', async () => {
+    if (!wa.askLogout) { wa.askLogout = true; waRender(); return; }
+    out.disabled = true;
+    try {
+      const r = await api('/api/whatsapp/logout', { method: 'POST' });
+      wa.askLogout = false;
+      waSetState(r.state === 'open' ? 'close' : r.state);
+      waSay('WhatsApp desconectado. Gere um QR Code para conectar de novo.');
+      loadOverview().catch(report);
+    } catch (err) { wa.askLogout = false; waRender(); bind('wa-text').textContent = err.message; }
+    finally { out.disabled = false; }
+  });
+  // clicar fora do "Confirmar: desconectar" desiste
+  document.addEventListener('click', (e) => {
+    if (wa.askLogout && !e.target.closest('[data-wa="logout"]')) { wa.askLogout = false; waRender(); }
+  });
+}
+
 // ---------------------------------------------------------------- changelog
 // `código` vira <code>; o resto é texto escapado
 const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -558,6 +743,7 @@ async function refresh() {
   await Promise.all([loadOverview(), loadFlows(), loadQueue(), loadReplies(), loadChangelog()]).catch(report);
 }
 
+setupConnect();
 setupQueue();
 setupSuggest();
 setupForm();

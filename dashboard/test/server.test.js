@@ -10,6 +10,7 @@ import pg from 'pg';
 const dir = await mkdtemp(join(tmpdir(), 'whats-dash-'));
 const changelogFile = join(dir, 'CHANGELOG.md');
 process.env.CHANGELOG_PATH = changelogFile;
+process.env.EVOLUTION_API_KEY ??= 'chave-teste';
 
 let db = () => [];
 pg.Pool.prototype.query = async function query(sql, params) {
@@ -415,4 +416,65 @@ test('arquivos estáticos: interface sem cache, kit com cache', async () => {
   assert.equal(html.headers.get('cache-control'), 'no-cache');
   const kit = await get('/assets/system.css');
   assert.match(kit.headers.get('cache-control'), /max-age=3600/);
+});
+
+// ---------------------------------------------------------------- conexão do WhatsApp
+test('whatsapp/state devolve o estado e a instância', async () => {
+  ext = (u) => (u.includes('connectionState') ? json({ instance: { state: 'connecting' } }) : json({}));
+  assert.deepEqual(await (await get('/api/whatsapp/state')).json(), { state: 'connecting', instance: 'pessoal' });
+});
+
+test('whatsapp/connect devolve o QR Code e configura o webhook do n8n', async () => {
+  ext = (u) => {
+    if (u.includes('fetchInstances')) return json([{ name: 'pessoal' }]);
+    if (u.includes('connectionState')) return json({ instance: { state: 'close' } });
+    if (u.includes('/instance/connect/')) return json({ base64: 'data:image/png;base64,QQ' });
+    return json({});
+  };
+  const r = await post('/api/whatsapp/connect', {});
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { instance: 'pessoal', state: 'connecting', created: false, qr: 'data:image/png;base64,QQ' });
+  const wh = calls.find((c) => c.url.includes('/webhook/set/'));
+  assert.equal(JSON.parse(wh.opts.body).webhook.url, 'http://n8n:5678/webhook/whatsapp-in');
+});
+
+test('whatsapp/connect com telefone pede o código com o 55 na frente', async () => {
+  ext = (u) => {
+    if (u.includes('fetchInstances')) return json([{ name: 'pessoal' }]);
+    if (u.includes('connectionState')) return json({ instance: { state: 'close' } });
+    if (u.includes('/instance/connect/')) return json({ pairingCode: 'WZYX1234' });
+    return json({});
+  };
+  const r = await (await post('/api/whatsapp/connect', { phone: '(11) 99999-0000' })).json();
+  assert.equal(r.pairingCode, 'WZYX1234');
+  assert.ok(calls.some((c) => c.url.endsWith('/instance/connect/pessoal?number=5511999990000')));
+});
+
+test('whatsapp/connect recusa telefone inválido sem chamar a Evolution', async () => {
+  const r = await post('/api/whatsapp/connect', { phone: '1234' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /Telefone inválido/);
+  assert.equal(calls.length, 0);
+});
+
+test('whatsapp/connect e logout respondem 502 quando a Evolution cai', async () => {
+  let r = await post('/api/whatsapp/connect');
+  assert.equal(r.status, 502);
+  assert.match((await r.json()).error, /não respondeu/);
+  r = await post('/api/whatsapp/logout');
+  assert.equal(r.status, 502);
+});
+
+test('whatsapp/logout desconecta a instância', async () => {
+  ext = (u, o) => (u.includes('connectionState') ? json({ instance: { state: 'close' } }) : json({ method: o.method }));
+  assert.deepEqual(await (await post('/api/whatsapp/logout')).json(), { instance: 'pessoal', state: 'close' });
+  assert.equal(calls[0].opts.method, 'DELETE');
+});
+
+test('whatsapp/connect passa adiante erros que não são da Evolution', async () => {
+  const orig = Array.prototype.some;
+  Array.prototype.some = function () { throw new TypeError('quebrou'); };
+  ext = (u) => (u.includes('fetchInstances') ? json([{ name: 'pessoal' }]) : json({}));
+  const r = await post('/api/whatsapp/connect', {}).finally(() => { Array.prototype.some = orig; });
+  assert.equal(r.status, 500);
 });

@@ -37,7 +37,8 @@ docker compose up -d
 # 3. Importar e ativar os workflows no n8n
 .\scripts\import-workflows.ps1
 
-# 4. Criar a instância do WhatsApp e escanear o QR Code
+# 4. Conectar o WhatsApp: no painel (http://localhost:3000/#conexao) clique em "Gerar QR Code"
+#    ou, pelo terminal:
 .\scripts\setup-evolution.ps1
 
 # 5. Criar sua conta de administrador no n8n

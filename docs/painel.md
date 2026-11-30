@@ -1,6 +1,6 @@
 # Painel web
 
-**http://localhost:3000**. É uma página só, feita para notebook e desktop (a partir de 1200 px de largura), que
+**http://localhost:3000**. É uma página só, que funciona no desktop, no tablet e no celular, e que
 mostra a fila de mensagens, permite agendar e mostra os quatro fluxos do n8n de um jeito mais simples que o editor.
 
 Ela se atualiza sozinha a cada 20 segundos e quando você volta para a aba.
@@ -10,6 +10,7 @@ Ela se atualiza sozinha a cada 20 segundos e quando você volta para a aba.
 | Parte | O que mostra / faz |
 |---|---|
 | **Topo** | Estado da conexão com o WhatsApp, quantas mensagens estão na fila, o próximo envio e as falhas. O diagrama mostra como as peças se ligam (n8n no centro). |
+| **Conexão** (`#conexao`) | O passo 5 da instalação sem terminal. **Gerar QR Code** cria a instância (se ainda não existe), aponta o webhook para o n8n e mostra o QR Code, que se renova sozinho a cada 40 s (até 5 vezes; depois aparece **Gerar de novo**). A aba **Código pelo número** gera o código de pareamento de 8 letras, com botão **Copiar**. Enquanto há QR ou código na tela o painel confere a conexão a cada 3 s e avisa quando o celular conecta. Conectado, mostra **Desconectar** (pede confirmação com um segundo clique). Funciona em qualquer navegador atual (Chrome, Edge, Firefox, Safari), e os avisos são lidos por leitores de tela. |
 | **Fila** (`#fila`) | Mensagens por situação: pendentes, enviadas, falhas e canceladas. Tem busca por texto, número ou nome do grupo, miniatura de fotos e link para abrir o arquivo. **Cancelar envio** só aparece nas pendentes e **Enviar de novo** nas que falharam ou foram canceladas. |
 | **Agendar** (`#novo`) | Formulário com sugestões de **contatos** (nomes vindos do WhatsApp) e **grupos** enquanto você digita. No **Para** dá para juntar vários destinos (cada um vira uma etiqueta; Enter adiciona um telefone ou nome digitado, Backspace remove o último) e cada um recebe a mensagem individualmente. **Dia** e **Hora** começam no horário de agora e acompanham o relógio até você mexer neles. Se você escolher uma hora que já passou hoje sem mexer no dia, o dia vai sozinho para amanhã (com um aviso); um horário no passado é recusado, para nada sair na hora sem querer. **Repetir** oferece todo dia, toda semana, todo mês ou "a cada N dias/semanas/meses", com um **Até o dia** opcional. Também tem mensagem e arquivo (foto, vídeo ou documento de até 50 MB), e uma prévia de como a mensagem vai aparecer no WhatsApp. |
 | **Respostas** (`#respostas`) | Cadastro das respostas automáticas (tabela `auto_replies`): palavra, como comparar (é exatamente / contém / começa com), resposta (com `{nome}`) e prioridade. Na lista dá para **Editar**, **Ligar/Desligar** e **Apagar**. As mudanças valem na próxima mensagem que chegar. |
@@ -24,7 +25,8 @@ navegador ──▶ dashboard (Node 22 + Express, porta 3000)
                 ├─ lê   banco app        (fila, histórico, grupos)
                 ├─ lê   banco n8n        (workflows ativos, execuções com erro)   — só leitura
                 ├─ lê   banco evolution  (nomes dos contatos)                     — só leitura
-                ├─ GET  Evolution API    (estado da conexão e fotos de perfil; a chave fica no servidor)
+                ├─ Evolution API         (estado da conexão, QR Code/código, logout e fotos de perfil;
+                │                         a chave fica no servidor)
                 └─ POST n8n /webhook/agendar-api  (novos agendamentos)
 ```
 
@@ -44,6 +46,7 @@ dashboard/
   Dockerfile, package.json   # imagem node:22-alpine
   server.js                  # API + arquivos estáticos
   flows.js                   # textos dos cartões de fluxo
+  whatsapp.js                # conexão com a Evolution: instância, webhook, QR Code, código, logout
   public/
     index.html               # a página
     app.js, app.css          # comportamento e estilos da página
@@ -60,6 +63,9 @@ ao recarregar a página. Mudanças em `server.js` ou `flows.js` pedem `docker co
 | `GET /api/health` | Verificação de saúde (usada pelo Docker). |
 | `GET /api/avatar/:id` | Foto de perfil de um telefone (`5517...`) ou grupo (`...@g.us`), buscada na Evolution (`/chat/fetchProfilePictureUrl`) e guardada em memória por 6 h. Responde 404 quando não há foto (ou a pessoa esconde a foto na privacidade); aí o painel mostra a inicial. Aparece no preview, nas etiquetas do **Para** e na coluna **Para** da fila. |
 | `GET /api/changelog` | Entradas do `CHANGELOG.md` como JSON (`date`, `title`, `items`). |
+| `GET /api/whatsapp/state` | Estado da conexão (`open`, `connecting`, `close`, `unknown` sem instância, `offline` sem resposta) e a instância. |
+| `POST /api/whatsapp/connect` | JSON `{phone?}`. Cria a instância se preciso, configura o webhook (`/webhook/whatsapp-in`) e devolve `{qr}` (imagem em data URL) ou, com `phone`, `{pairingCode}`. Já conectado: `{state: "open"}`. 400 para telefone inválido, 502 quando a Evolution falha. |
+| `POST /api/whatsapp/logout` | Desconecta o WhatsApp (para conectar outro número). |
 | `GET /api/overview` | Conexão, contagens do dia, gráfico de 14 dias, próximos envios, últimas mensagens. |
 | `GET /api/flows` | Os 4 workflows com estado, métricas de 24 h, erros e links para o n8n. |
 | `GET /api/schedules?status=pending\|sent\|failed\|canceled&q=&page=` | Fila paginada (50 por página; a lista rola dentro do cartão). |
@@ -87,6 +93,7 @@ ao recarregar a página. Mudanças em `server.js` ou `flows.js` pedem `docker co
 
 - **"Não consegui falar com o painel"** no topo: `docker compose ps` e `docker compose logs dashboard`.
 - **Estado "Sem resposta"**: a Evolution API está fora do ar (`docker compose logs evolution-api`).
+- **"A Evolution API recusou o pedido (401)"** na Conexão: a `EVOLUTION_API_KEY` do `.env` não é a da Evolution; ajuste e rode `docker compose up -d`.
 - **Cartões de fluxo com "não importado"**: rode `.\scripts\import-workflows.ps1`.
 - **"O n8n não gravou o agendamento"**: o workflow 01 está desativado ou deu erro; veja as execuções dele no n8n.
 - **A porta 3000 está ocupada**: troque `DASHBOARD_PORT` no `.env` e rode `docker compose up -d`.
@@ -99,8 +106,23 @@ A interface foi feita com o skill `design-taste-frontend`:
 - **Fontes:** Schibsted Grotesk e JetBrains Mono.
 - **Kit:** botões, cartões, diagramas animados com ícones reais e movimento.
 
-Por ser um painel interno só para desktop, a verificação final do skill foi encerrada sem as regras de site
-público (versão para celular, uma seção por tela, chamada no rodapé).
+### Celular e tablet
+
+O layout se ajusta abaixo de 1024 px (tablet) e de 640 px (celular). Foi conferido em 393×873, a tela do
+Redmi Note 13 em pé, em 873×393 (deitado), 360, 320, 768, 820, 1024 e 1440 px:
+
+- o menu vira um botão que abre a navegação em tela cheia;
+- a fila e as respostas automáticas viram cartões e crescem com a página em vez de rolar por dentro
+  (a paginação de 50 continua no pé; ao trocar de página a tela volta ao topo da fila);
+- as abas da fila rolam de lado, os campos têm 16 px de fonte e 48 px de altura, e os botões ficam
+  em largura total;
+- o gráfico de envios mostra a data de dia sim, dia não, e os números do topo voltam a aparecer no hero.
+
+O painel continua escutando só em `127.0.0.1` e não tem senha. Para abrir no celular é preciso expor a
+porta na rede e, antes disso, colocar autenticação; isso ainda não foi feito.
+
+Por ser um painel interno, a verificação final do skill segue sem as regras de site público (uma seção
+por tela, chamada no rodapé).
 
 ## Testes
 

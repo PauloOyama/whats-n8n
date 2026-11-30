@@ -1,5 +1,6 @@
-/* Página do painel: só o que o kit (assets/) não tem. Painel interno para notebook/desktop. */
-body { min-width: 1200px; background: var(--bg); }
+/* Página do painel: só o que o kit (assets/) não tem. Desktop a partir de 1024; tablet e celular no fim
+   do arquivo (alvo: Redmi Note 13, 393x873 em pé e 873x393 deitado). */
+body { background: var(--bg); }
 
 /* ---- hero: o diagrama da arquitetura no lugar da foto */
 .hero__media--panel { display: grid; place-items: center; padding: var(--s-6); background: var(--surface); border: 1px solid var(--line); }
@@ -158,3 +159,201 @@ main > section#novo, main > section#respostas { height: auto; min-height: 100vh;
 .changelog__date { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--t-small); }
 .changelog__entry ul { margin: 0; padding-left: var(--s-5); display: grid; gap: var(--s-2); }
 .changelog code { font-size: .92em; }
+
+/* ---- conexão do WhatsApp (passo 5): QR Code ou código, com o passo a passo do celular ao lado */
+main > section#conexao { height: auto; min-height: 0; }
+.connect { display: grid; gap: var(--s-6); }
+.connect__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
+.connect__head p { margin: 0; }
+.connect__status { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 500; font-size: var(--t-card); }
+.connect__status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.connect[data-state="open"] .connect__status::before { background: #3ddc84; }
+.connect[data-state="connecting"] .connect__status::before { background: var(--accent); }
+.connect:is([data-state="close"], [data-state="offline"], [data-state="unknown"]) .connect__status::before { background: #ff8a7a; }
+.connect__text { color: var(--muted); margin-top: var(--s-1) !important; }
+.connect__head .btn.is-confirm { color: #ff8a7a; border-color: color-mix(in oklab, #ff8a7a 50%, transparent); }
+.connect__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-7); padding-top: var(--s-6); border-top: 1px solid var(--line); }
+.connect__pane { display: grid; gap: var(--s-5); align-content: start; }
+.connect__mode { display: grid; gap: var(--s-4); justify-items: start; }
+.connect__mode[hidden] { display: none; }
+/* o QR precisa de fundo branco e margem para a câmera ler, também no tema escuro */
+.connect__qr { display: grid; place-items: center; width: 296px; max-width: 100%; aspect-ratio: 1 / 1; padding: var(--s-4); text-align: center;
+  border: 1px dashed var(--line-strong); border-radius: var(--r-md); background: color-mix(in oklab, var(--ink) 3%, var(--surface)); }
+.connect__qr.has-qr { background: #fff; border-style: solid; border-color: #fff; }
+.connect__qr img { display: block; width: 100%; height: auto; image-rendering: -moz-crisp-edges; image-rendering: pixelated; }
+.connect__qr:focus-visible, .connect__digits:focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
+.connect__timer { margin: 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.connect__form { width: 100%; max-width: 360px; grid-template-columns: minmax(0, 1fr); }
+.connect__form .field p { margin: var(--s-1) 0 0; }
+.connect__code { display: grid; gap: var(--s-2); justify-items: start; }
+.connect__code p { margin: 0; }
+.connect__digits { font: 500 clamp(32px, 6vw, 44px)/1.1 var(--font-mono, ui-monospace, monospace); letter-spacing: .12em; color: var(--ink); -webkit-user-select: all; user-select: all; }
+.connect__help h3 { margin: 0 0 var(--s-4); font-family: var(--font-text); font-weight: 500; font-size: var(--t-card); }
+.connect__steps { margin: 0 0 var(--s-5); padding-left: 1.4em; list-style: decimal; display: grid; gap: var(--s-3); }
+.connect__steps li::marker { color: var(--muted); }
+.connect__help > p { margin: 0; }
+.connect .field__error { margin: 0; }
+.ly-float__link { display: inline-block; margin-top: var(--s-2); }
+
+/* ================================================================ tablet e celular (abaixo de 1024)
+   O kit já empilha o grid, deixa os botões em largura total e abre o menu em tela cheia (.nav__toggle).
+   Aqui: as seções crescem com o que têm (sem tela vazia), as tabelas viram cartões, a lista não rola
+   por dentro (rolagem aninhada no toque) e os campos ficam com 16px e 48px de altura. */
+@media (max-width: 1023px) {
+  main > section:not(.hero), main > section#novo, main > section#respostas { min-height: 0; }
+  main > section:not(.hero) { padding-top: calc(var(--nav) + var(--s-7)); padding-bottom: var(--s-7); }
+
+  /* hero: os três números voltam (são dados vivos, o kit os esconde no celular) */
+  .hero-facts { display: grid; margin-top: var(--s-6); padding-top: var(--s-5); border-top: 1px solid var(--line); }
+  .hero-facts dd { overflow-wrap: anywhere; }
+  .hero__media--panel { padding: var(--s-5); gap: var(--s-4); }
+  .hero__media--panel .dg { max-width: 100%; }
+  /* o estado da conexão sai de cima do diagrama e fica embaixo dele */
+  .hero__media--panel { display: flex; flex-direction: column; align-items: stretch; }
+  .hero__media--panel .ly-float { position: static; width: auto; max-width: none; }
+  .hero--split .hero__media--panel { flex: none; height: auto; }
+  .hero__media--panel .dg { width: 100%; aspect-ratio: 1 / 1; height: auto; max-height: 420px; }
+
+  /* barra da fila: abas numa linha que rola de lado, busca em largura total */
+  .queue-bar { flex-direction: column; align-items: stretch; gap: var(--s-4); }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+    margin-inline: calc(var(--gut) * -1); padding-inline: var(--gut); scroll-padding-inline: var(--gut); }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; height: 44px; scroll-snap-align: start; }
+  .field--search { width: 100%; }
+
+  /* a lista cresce com a página (50 por vez); a paginação fica no pé */
+  .queue__scroll, #respostas .queue__scroll { max-height: none; overflow: visible; }
+
+  /* tabelas viram cartões */
+  .queue__table, .queue__table tbody { display: block; }
+  .queue__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .queue__table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3) var(--s-4); padding: var(--s-5); border-bottom: 1px solid var(--line); }
+  .queue__table tbody tr:last-child { border-bottom: 0; }
+  .queue__table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .queue__table td.is-empty { display: none; }
+  .queue__table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font: 500 var(--t-label)/1.4 var(--font-text); color: var(--muted); }
+  .queue__table tr.queue__empty { display: block; }
+  .queue__table tr.queue__empty td { padding: var(--s-6) 0; }
+
+  .queue__table td.queue__to { display: flex; grid-column: 1; grid-row: 1; max-width: none; }
+  .queue__to strong { white-space: normal; overflow-wrap: anywhere; }
+  .queue__to small { overflow-wrap: anywhere; }
+  .queue__state, .reply__state { grid-column: 2; grid-row: 1; align-self: start; padding-top: 6px !important; }
+  .queue__when { grid-column: 1 / -1; white-space: normal; }
+  .queue__msg { grid-column: 1 / -1; max-width: none; }
+  .queue__msg p { -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+  .queue__file { grid-column: 1 / -1; }
+  .queue__actions { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: var(--s-2); text-align: left; white-space: normal; }
+  .queue__actions .btn { min-height: 44px; flex: 1 1 auto; }
+  .queue__actions .btn + .btn { margin-left: 0; }
+
+  /* respostas: palavra e situação / quando e prioridade / resposta / ações */
+  .reply__kw { grid-column: 1; grid-row: 1; min-width: 0 !important; font-size: var(--t-card); }
+  .reply__match { grid-column: 1; grid-row: 2; white-space: normal !important; }
+  .reply__prio { grid-column: 2; grid-row: 2; text-align: right; }
+  #respostas .queue__msg { grid-row: 3; }
+  #respostas .queue__actions { grid-row: 4; }
+  .reply__off td:not(.queue__actions) { opacity: .6; }
+
+  .queue__foot { flex-direction: column; align-items: stretch; }
+  .queue__foot .btn-row { display: grid; grid-template-columns: 1fr 1fr; flex-direction: row; }
+  .queue__foot .btn-row > .btn { min-height: 44px; width: 100%; }
+  .queue__foot .btn-row > .btn--secondary { text-decoration: none; border-color: var(--line-strong); }
+
+  /* formulários: 16px (o Chrome do celular não dá zoom ao focar) e 48px de altura para o toque */
+  .field :is(input, select, textarea) { font-size: 16px; }
+  .field :is(input, select):not([type="file"]) { height: 48px; }
+  .suggest { max-height: 50svh; }
+  .suggest li { min-height: 44px; }
+  .chips { max-height: 128px; }
+  .chip__x { position: relative; }
+  .chip__x::after { content: ""; position: absolute; inset: -10px; }
+  .every { grid-template-columns: 96px minmax(0, 1fr); }
+  #novo .grid { row-gap: var(--s-7); }
+  .chat { min-height: 360px; }
+
+  .form--reply { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .form--reply > .field:nth-child(3) { grid-column: 1 / -1; }
+
+  /* fluxos */
+  .flow .panel { --p-h: 260px; }
+  .flow__foot { flex-wrap: wrap; }
+  .flow__foot .link { min-height: 44px; display: inline-flex; align-items: center; }
+
+  /* envios */
+  .figures { row-gap: var(--s-5); }
+  .figures > .span-3 { grid-column: span 6; }
+  .activity { row-gap: var(--s-5); }
+  .feed__what { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* conexão: QR em cima, passo a passo embaixo */
+  .connect__body { grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+  .connect__mode { justify-items: stretch; }
+  .connect__qr { justify-self: center; }
+  .connect__head { flex-wrap: wrap; }
+  .connect__head .btn { min-height: 44px; }
+  .connect__form, .connect__code { max-width: none; }
+  .ly-float__link { min-height: 44px; display: inline-flex; align-items: center; margin-top: 0; }
+
+  .changelog code, .form code, .connect code { overflow-wrap: anywhere; }
+  .app-footer { padding-bottom: calc(var(--s-7) + env(safe-area-inset-bottom)); }
+  .app-footer .footer__legal { flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+  .app-footer .footer__legal a { min-height: 44px; display: inline-flex; align-items: center; }
+}
+
+/* ---- celular (até 639; Redmi Note 13 em pé: 393 de largura, 345 de conteúdo) */
+@media (max-width: 639px) {
+  .hero-facts { gap: var(--s-4) var(--s-3); }
+  .hero-facts dd { font-size: var(--t-small); }
+  .hero__media--panel { padding: var(--s-4); }
+  .hero__media--panel .ly-float { max-width: none; }
+
+  .queue__table tr { padding: var(--s-4); }
+  .queue__foot { padding: var(--s-4); }
+
+  /* dia e hora lado a lado; o resto um por linha */
+  #form-novo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #form-novo > .field:not(:has(#f-date, #f-time)) { grid-column: 1 / -1; }
+  .chat { min-height: 300px; }
+  .chat__body { padding: var(--s-4); }
+  .bubble { max-width: 88%; }
+
+  .form--reply { grid-template-columns: minmax(0, 1fr); }
+
+  .flow .panel { --p-h: 220px; }
+  .flow { padding: var(--s-5); }
+
+  .chart { gap: 3px; height: 180px; }
+  .chart__n { font-size: 11px; }
+  .chart__col:nth-child(odd):not(:last-child) .chart__d { visibility: hidden; }
+}
+
+/* ---- celular estreito (320 a 379): o botão de agendar do topo não cabe ao lado do menu; ele continua
+   no hero e no menu aberto */
+@media (max-width: 379px) {
+  .nav:not(.is-open) .nav__actions { display: none; }
+  .nav:not(.is-open) .nav__actions + .nav__toggle { margin-left: auto; }
+}
+/* 380 a 429 (Redmi Note 13: 393): sem a seta, nome, botão e menu cabem entre as margens */
+@media (max-width: 429px) {
+  .nav:not(.is-open) .nav__actions .btn::after { content: none; display: none; }
+}
+
+/* ---- celular deitado (873x393) e telas baixas: o hero não força uma tela cheia */
+@media (max-height: 500px) and (max-width: 1023px) {
+  main > .hero { min-height: 0; height: auto; }
+}
+@media (max-height: 500px) and (min-width: 640px) and (max-width: 1023px) {
+  /* texto à esquerda, diagrama e estado da conexão à direita */
+  .hero--split .hero__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--s-6); align-items: start; }
+  .hero--split .hero__grid > * { grid-column: auto; }
+  .hero--split .hero__media--panel { margin-top: 0; }
+  .hero__media--panel .dg { max-height: 240px; }
+}
+
+/* ---- toque: sem hover de linha preso depois do toque */
+@media (hover: none) {
+  .queue__table tbody tr:not(.queue__empty):hover { background: none; }
+  .btn, .tab, .chip__x, .suggest li { -webkit-tap-highlight-color: transparent; }
+}

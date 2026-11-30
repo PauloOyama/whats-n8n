@@ -63,6 +63,12 @@ Pode rodar de novo quando quiser restaurar os workflows originais — ele sobres
 
 ## 5. Conectar o WhatsApp
 
+**Pelo painel (mais fácil):** abra http://localhost:3000/#conexao e clique em **Gerar QR Code**. O painel cria a
+instância, configura o webhook do n8n e mostra o QR Code, que se renova sozinho a cada ~40 s. Prefere digitar um
+código? Use a aba **Código pelo número**. Quando o celular conecta, o painel avisa sozinho.
+
+**Pelo terminal:**
+
 ```powershell
 .\scripts\setup-evolution.ps1
 ```

@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FLOWS } from './flows.js';
 import { parseChangelog } from './changelog.js';
+import { evolution, normalizePhone, EvolutionError } from './whatsapp.js';
 
 const env = (k, d) => process.env[k] ?? d;
 const PORT = Number(env('PORT', 3000));
@@ -51,22 +52,18 @@ async function contactNames(phones) {
   } catch { return {}; }
 }
 
-async function connectionState() {
-  try {
-    const r = await fetch(`${EVOLUTION_URL}/instance/connectionState/${EVOLUTION_INSTANCE}`, {
-      headers: { apikey: EVOLUTION_API_KEY }, signal: AbortSignal.timeout(5000),
-    });
-    const j = await r.json();
-    return j?.instance?.state ?? 'unknown';
-  } catch { return 'offline'; }
-}
+// Evolution API: estado da conexão e o passo 5 (QR Code / código de pareamento) pelo painel
+const wa = evolution({
+  url: EVOLUTION_URL, key: EVOLUTION_API_KEY, instance: EVOLUTION_INSTANCE,
+  webhookUrl: `${N8N_INTERNAL_URL.replace(/\/$/, '')}/webhook/whatsapp-in`,
+});
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // ---------------------------------------------------------------- visão geral
 app.get('/api/overview', wrap(async (_req, res) => {
   const [state, [counts], days, next, activity] = await Promise.all([
-    connectionState(),
+    wa.state(),
     q(app$, `SELECT
         count(*) FILTER (WHERE status IN ('pending','sending'))::int AS pending,
         count(*) FILTER (WHERE status = 'failed')::int AS failed,
@@ -404,6 +401,28 @@ app.get('/api/avatar/:id', wrap(async (req, res) => {
   if (!hit.buf) return res.status(404).end();
   res.set('Content-Type', hit.type);
   res.send(hit.buf);
+}));
+
+// ---------------------------------------------------------------- conexão do WhatsApp
+const waFail = (res, err) => {
+  if (!(err instanceof EvolutionError)) throw err;
+  res.status(err.status).json({ error: err.message });
+};
+
+app.get('/api/whatsapp/state', wrap(async (_req, res) => {
+  res.json({ state: await wa.state(), instance: EVOLUTION_INSTANCE });
+}));
+
+// cria a instância se preciso, aponta o webhook e devolve o QR Code (ou o código, com "phone")
+app.post('/api/whatsapp/connect', wrap(async (req, res) => {
+  const raw = String(req.body?.phone ?? '').trim();
+  const phone = raw ? normalizePhone(raw) : null;
+  if (raw && !phone) return res.status(400).json({ error: 'Telefone inválido: use DDD e número, ex.: 11 99999-9999.' });
+  try { res.json({ instance: EVOLUTION_INSTANCE, ...(await wa.connect(phone)) }); } catch (err) { waFail(res, err); }
+}));
+
+app.post('/api/whatsapp/logout', wrap(async (_req, res) => {
+  try { res.json({ instance: EVOLUTION_INSTANCE, ...(await wa.logout()) }); } catch (err) { waFail(res, err); }
 }));
 
 // ---------------------------------------------------------------- changelog

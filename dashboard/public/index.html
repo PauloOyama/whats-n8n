@@ -49,7 +49,7 @@
 <link rel="modulepreload" href="assets/moments/counter-rolls/moment.js">
 </head>
 <body>
-<!-- type: software (painel interno, só desktop: pedido do usuário)
+<!-- type: software (painel interno; responsivo: celular, tablet e desktop, alvo Redmi Note 13 em 393x873)
      deal: hero split, nav simples, footer legal, rhythm space, buttons pill, mark stack, grounds topglow
      palette blue-black-cornflower: fundo quase preto e azul-céu, o tom de um console de monitoramento aberto o dia todo
      type schibsted (Schibsted Grotesk + JetBrains Mono) · moment counter-rolls na faixa de números de #envios -->
@@ -58,6 +58,7 @@
     <a class="skip-link" href="#top">Pular para o conteúdo</a>
     <a class="nav__logo" href="#top"><span class="mark" data-mark="stack" aria-hidden="true"></span>whats-n8n</a>
     <nav class="nav__links" aria-label="Principal">
+      <div class="nav__item"><a class="nav__link" href="#conexao">Conexão</a></div>
       <div class="nav__item"><a class="nav__link" href="#fila">Fila</a></div>
       <div class="nav__item"><a class="nav__link" href="#respostas">Respostas</a></div>
       <div class="nav__item"><a class="nav__link" href="#fluxos">Fluxos</a></div>
@@ -67,6 +68,9 @@
     <div class="nav__actions">
       <a class="btn btn--primary" href="#novo">Agendar mensagem</a>
     </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </div>
 </header>
 
@@ -104,9 +108,75 @@
         <div class="ly-float" data-bind-state>
           <div class="ly-float__row"><span class="ly-live" data-bind="state-label">Verificando</span><span data-bind="instance">pessoal</span></div>
           <div class="ly-float__title" data-bind="state-title">Conferindo a conexão com o WhatsApp</div>
+          <a class="link ly-float__link" href="#conexao" data-bind="state-link" hidden>Conectar agora</a>
         </div>
       </div>
     </div></div>
+  </section>
+
+  <section class="section" id="conexao" aria-labelledby="conexao-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="conexao-h">Conectar o WhatsApp. <span class="muted">QR Code ou código pelo número, direto daqui.</span></h2>
+      </div>
+      <div class="card m-nolift connect" data-connect data-state="checking">
+        <div class="connect__head">
+          <div>
+            <p class="connect__status" data-bind="wa-label">Verificando</p>
+            <p class="connect__text" data-bind="wa-text">Conferindo a conexão com o WhatsApp</p>
+          </div>
+          <button class="btn btn--secondary btn--sm" type="button" data-wa="logout" hidden>Desconectar</button>
+        </div>
+
+        <div class="connect__body" data-wa-closed hidden>
+          <div class="connect__pane">
+            <div class="tabs" role="group" aria-label="Como conectar">
+              <button class="tab" type="button" aria-pressed="true" data-wa-mode="qr">QR Code</button>
+              <button class="tab" type="button" aria-pressed="false" data-wa-mode="code">Código pelo número</button>
+            </div>
+
+            <div class="connect__mode" data-wa-panel="qr">
+              <div class="connect__qr" data-bind="wa-qr" tabindex="-1">
+                <p class="t-small muted">O QR Code aparece aqui e se renova sozinho.</p>
+              </div>
+              <p class="t-small muted connect__timer" data-bind="wa-timer" aria-hidden="true"></p>
+              <button class="btn btn--primary" type="button" data-wa="qr">Gerar QR Code</button>
+            </div>
+
+            <div class="connect__mode" data-wa-panel="code" hidden>
+              <form class="form connect__form" id="form-wa-code" novalidate>
+                <div class="field field--full">
+                  <label for="wa-phone">Número do WhatsApp que vai conectar</label>
+                  <input id="wa-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="11 99999-9999" aria-describedby="wa-phone-hint">
+                  <p class="t-small muted" id="wa-phone-hint">Com DDD. O 55 do Brasil entra sozinho.</p>
+                </div>
+                <button class="btn btn--primary" type="submit">Gerar código</button>
+              </form>
+              <div class="connect__code" data-bind="wa-code-box" hidden>
+                <p class="t-small muted">Digite no celular:</p>
+                <p class="connect__digits" data-bind="wa-code" tabindex="-1"></p>
+                <button class="btn btn--secondary btn--sm" type="button" data-wa="copy">Copiar código</button>
+              </div>
+            </div>
+            <p class="field__error" data-bind="wa-error" role="alert" hidden></p>
+          </div>
+
+          <div class="connect__help">
+            <h3>No celular</h3>
+            <ol class="connect__steps">
+              <li>Abra o <strong>WhatsApp</strong>.</li>
+              <li>Toque em <strong>⋮</strong> (Android) ou <strong>Configurações</strong> (iPhone).</li>
+              <li>Entre em <strong>Dispositivos conectados</strong> e toque em <strong>Conectar dispositivo</strong>.</li>
+              <li data-wa-step="qr">Aponte a câmera para o QR Code desta tela.</li>
+              <li data-wa-step="code" hidden>Toque em <strong>Conectar com número de telefone</strong> e digite o código.</li>
+            </ol>
+            <p class="t-small muted">Quando o celular conectar, esta parte avisa sozinha. Use um número que você aceita arriscar:
+              conexões não oficiais podem ser banidas (veja <code>docs/seguranca.md</code>).</p>
+          </div>
+        </div>
+        <p class="sr-only" role="status" aria-live="polite" data-bind="wa-live"></p>
+      </div>
+    </div>
   </section>
 
   <section class="section" id="fila" aria-labelledby="fila-h">

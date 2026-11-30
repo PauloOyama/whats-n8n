@@ -5,6 +5,20 @@ o hook `.githooks/pre-commit` recusa commits sem mudança neste arquivo. O paine
 
 Formato de cada entrada: `## AAAA-MM-DD — Título`, seguido de uma lista com `- `.
 
+## 2026-11-30 — Conexão do WhatsApp pelo painel
+- Nova seção **Conexão** (`#conexao`): faz o passo 5 da instalação sem terminal. Cria a instância se preciso, aponta o webhook para o n8n e mostra o QR Code, renovado sozinho a cada 40 s (até 5 vezes)
+- Aba **Código pelo número** com o código de pareamento em letras grandes e botão **Copiar**; o painel avisa sozinho quando o celular conecta
+- Conectado, aparece **Desconectar** (com confirmação) para trocar de número; o card do topo ganha o link **Conectar agora** quando o WhatsApp está desconectado
+- Funciona em qualquer navegador atual (testado no Chrome e no Firefox), com avisos para leitor de tela e foco no QR/código
+- Rotas `GET /api/whatsapp/state`, `POST /api/whatsapp/connect` e `POST /api/whatsapp/logout` (novo `dashboard/whatsapp.js`, com testes)
+
+## 2026-11-28 — Painel responsivo para celular e tablet
+- O painel deixa de exigir 1200 px de largura: funciona no celular (alvo: Redmi Note 13, 393×873 em pé e 873×393 deitado), no tablet e no desktop
+- Menu em tela cheia abaixo de 1024 px; no celular estreito o botão **Agendar mensagem** do topo sai e fica no hero e no menu
+- Fila e respostas automáticas viram cartões no celular e no tablet, sem rolagem interna; trocar de página leva de volta ao topo da fila
+- Campos com 16 px e 48 px de altura, abas da fila rolando de lado, dia e hora lado a lado, gráfico e números de envio ajustados à tela
+- Hero mostra os números da fila também no celular, e o estado da conexão fica embaixo do diagrama; deitado, texto e diagrama ficam lado a lado
+
 ## 2026-11-28 — Fotos de perfil, changelog no painel e testes com cobertura mínima
 - Foto de perfil de contatos e grupos no preview, nas etiquetas do **Para** e na coluna **Para** da fila (rota `GET /api/avatar/:id`, buscada na Evolution e guardada em memória por 6 h; sem foto fica a inicial)
 - Nova seção **Changelog** no painel, lida deste arquivo (rota `GET /api/changelog`)

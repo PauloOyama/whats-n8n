@@ -133,5 +133,20 @@ npm test        # node:test + cobertura; falha se linhas, ramos ou funções fic
 ```
 
 O banco e as chamadas para a Evolution e o n8n são simulados, então os testes rodam sem Docker.
+
+| Arquivo | O que testa |
+|---|---|
+| `test/server.test.js`, `test/whatsapp.test.js`, `test/changelog.test.js` | A API (`server.js`) com o Postgres e o `fetch` simulados, a conexão com a Evolution e o changelog. |
+| `test/ui-*.test.js` | A interface (`public/app.js`): topo, fila, agendamento, respostas e a seção Conexão. |
+| `test/dom.js` | Ambiente dos testes da interface (não é teste). |
+
+**Como a interface é testada:** `test/dom.js` abre o `index.html` de verdade no **jsdom** (única dependência
+de desenvolvimento; não vai para a imagem Docker), simula a API do painel por rota e liga o relógio falso do
+`node:test` (`mock.timers`). Depois importa o `public/app.js` como módulo do Node, então a cobertura mede o código
+da página. Os testes clicam, digitam e avançam o relógio (contador de 40 s do QR, polling de 3 s, atualização de
+20 s) sem esperar de verdade. Cada arquivo `ui-*.test.js` roda num processo próprio e começa com a página limpa.
+
+**GitHub Actions:** `.github/workflows/test.yml` roda `npm ci` + `npm test` em todo push e pull request, no Node
+22 e 24. Em pull requests também falha se o `CHANGELOG.md` não mudou.
 Todo commit precisa de uma entrada no `CHANGELOG.md` e dos testes passando. O hook `.githooks/pre-commit`
 confere isso; ative uma vez por clone com `git config core.hooksPath .githooks`.

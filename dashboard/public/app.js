@@ -180,8 +180,8 @@ async function loadQueue() {
 }
 
 function setupQueue() {
-  $$('.tabs .tab').forEach((t) => t.addEventListener('click', () => {
-    $$('.tabs .tab').forEach((x) => x.setAttribute('aria-pressed', String(x === t)));
+  $$('#fila .tabs .tab').forEach((t) => t.addEventListener('click', () => {
+    $$('#fila .tabs .tab').forEach((x) => x.setAttribute('aria-pressed', String(x === t)));
     Object.assign(queue, { status: t.dataset.status, page: 0 });
     loadQueue().catch(report);
   }));
@@ -396,7 +396,7 @@ function setupForm() {
         : `Mensagem agendada para ${r.envio_em}. Ela já aparece na fila.`) + rep;
       form.reset(); recipients = []; renderChips(); previewFile(); syncRepeat(); followClock(); preview();
       Object.assign(queue, { status: 'pending', page: 0 });
-      $$('.tabs .tab').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.status === 'pending')));
+      $$('#fila .tabs .tab').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.status === 'pending')));
       await Promise.all([loadQueue(), loadOverview()]);
     } catch (err) {
       clearTimeout(slow);

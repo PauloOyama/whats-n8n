@@ -7,7 +7,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test --experimental-test-coverage --test-coverage-include=server.js --test-coverage-include=flows.js --test-coverage-include=changelog.js --test-coverage-include=whatsapp.js --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 \"test/*.test.js\""
+    "test": "node --test --experimental-test-coverage --test-coverage-include=server.js --test-coverage-include=flows.js --test-coverage-include=changelog.js --test-coverage-include=whatsapp.js --test-coverage-include=public/app.js --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 \"test/*.test.js\""
   },
   "engines": {
     "node": ">=22"
@@ -16,5 +16,8 @@
     "express": "4.21.2",
     "multer": "2.0.2",
     "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
   }
 }

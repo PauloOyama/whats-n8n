@@ -1,5 +1,7 @@
 # whats-n8n
 
+[![Testes](https://github.com/PauloOyama/whats-n8n/actions/workflows/test.yml/badge.svg)](https://github.com/PauloOyama/whats-n8n/actions/workflows/test.yml)
+
 Automação do **seu WhatsApp** com **n8n** rodando em Docker:
 
 - 📅 **Agendar mensagens** — texto, **fotos, vídeos e documentos** — para contatos ou **grupos**

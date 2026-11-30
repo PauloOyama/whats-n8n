@@ -13,6 +13,11 @@ Automação de WhatsApp com n8n + Evolution API em Docker, com um painel web em 
    Não pule o hook (`--no-verify`).
 
 ## Testes
-- `node:test` nativo, sem dependências extras. `test/server.test.js` simula o Postgres (`pg.Pool.prototype.query`)
-  e as chamadas externas (`globalThis.fetch`); nada de rede ou banco de verdade.
+- `node:test` nativo. A única dependência de desenvolvimento é o `jsdom` (testes da interface); não adicione outras.
+  `test/server.test.js` simula o Postgres (`pg.Pool.prototype.query`) e as chamadas externas (`globalThis.fetch`);
+  nada de rede ou banco de verdade.
+- A interface (`public/app.js`) é testada em `test/ui-*.test.js` com `test/dom.js` (index.html real no jsdom, API
+  simulada por rota, relógio falso). Mudou a página? Atualize esses testes; o `app.js` entra na cobertura.
+- O GitHub Actions (`.github/workflows/test.yml`) roda `npm test` em todo push/PR (Node 22 e 24) e, em PR,
+  exige mudança no `CHANGELOG.md`.
 - `server.js` exporta `app` e só abre a porta quando é executado direto (`node server.js`).

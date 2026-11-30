@@ -5,6 +5,13 @@ o hook `.githooks/pre-commit` recusa commits sem mudança neste arquivo. O paine
 
 Formato de cada entrada: `## AAAA-MM-DD — Título`, seguido de uma lista com `- `.
 
+## 2026-11-30 — Testes da interface e GitHub Actions
+- A interface do painel (`public/app.js`) agora tem testes e entra na cobertura: topo, fluxos, changelog, fila, agendamento, respostas automáticas e a seção **Conexão** (QR renovado, código, copiar, desconectar)
+- Os testes abrem o `index.html` real no **jsdom** (única dependência de desenvolvimento, fora da imagem Docker), com a API simulada e relógio falso (`test/dom.js`)
+- 124 testes; cobertura total de 99,8% das linhas, 97,3% dos ramos e 99,5% das funções (mínimo continua 90%)
+- Novo workflow do **GitHub Actions** (`.github/workflows/test.yml`): `npm test` em todo push e pull request, no Node 22 e 24; em PR também exige mudança no `CHANGELOG.md`. Badge no README
+- Corrigido: as abas **QR Code / Código pelo número** da Conexão também disparavam a troca de aba da fila (pedindo `status=undefined`); o seletor da fila agora vale só dentro de `#fila`
+
 ## 2026-11-30 — Conexão do WhatsApp pelo painel
 - Nova seção **Conexão** (`#conexao`): faz o passo 5 da instalação sem terminal. Cria a instância se preciso, aponta o webhook para o n8n e mostra o QR Code, renovado sozinho a cada 40 s (até 5 vezes)
 - Aba **Código pelo número** com o código de pareamento em letras grandes e botão **Copiar**; o painel avisa sozinho quando o celular conecta

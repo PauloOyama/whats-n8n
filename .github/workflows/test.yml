@@ -1,0 +1,53 @@
+# Testes do painel (API + interface com jsdom), com cobertura mínima de 90% em linhas, ramos e funções.
+# Em pull requests também confere a regra do changelog (a mesma do hook .githooks/pre-commit).
+name: Testes
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  painel:
+    name: Painel (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Testes e cobertura (falha abaixo de 90%)
+        run: npm test
+
+  changelog:
+    name: Changelog atualizado
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: O PR precisa mudar o CHANGELOG.md
+        run: |
+          if ! git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qx 'CHANGELOG.md'; then
+            echo "::error file=CHANGELOG.md::Adicione uma entrada '## AAAA-MM-DD — Título' no topo do CHANGELOG.md."
+            exit 1
+          fi
